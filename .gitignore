@@ -2,3 +2,4 @@ target/
 results/
 jcstress-results-*
 *.bin.gz
+test-output/
