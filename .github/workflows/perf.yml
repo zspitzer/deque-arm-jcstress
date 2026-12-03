@@ -118,5 +118,17 @@ jobs:
           pattern: perf-*
           path: legs
 
+      # Written to a file first rather than piped into the summary, because Actions' default shell has no pipefail
+      # and a `| tee` would report tee's exit code instead of the matrix's.
       - name: matrix
-        run: python ci/perf-matrix.py $(find legs -name 'ci-*.json' | sort) >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python ci/perf-matrix.py $(find legs -name 'ci-*.json' | sort) > matrix.md
+          cat matrix.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The summary only exists for the lifetime of the run, so the table goes into an artifact too - that is what
+      # makes a round's numbers quotable from the run that produced them rather than re-run to go get them.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: perf-matrix
+          path: matrix.md
