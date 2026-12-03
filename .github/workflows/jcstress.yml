@@ -23,6 +23,11 @@ on:
         type: choice
         options: [ fenced, nofence, novalidate ]
         default: fenced
+      arms:
+        description: 'filter (the 8 push-leg arms) or all (every arm in the suite, including the ones the script excludes on purpose)'
+        type: choice
+        options: [ filter, all ]
+        default: filter
 
 jobs:
   jcstress:
@@ -85,7 +90,9 @@ jobs:
           # arms, 72 configs, 85 s, 72/72 passed. Repeat is 1 because raising -f is cheaper than repeating:
           # `-f 5 x 2 repeats` and `-f 10 x 1` launch the same number of JVMs, but the second puts the
           # variety inside one aggregated summary instead of two transcripts nobody diffs.
-          bash ci/jcstress.sh default 1 results "$KNOBS"
+          # The filter lives in ci/jcstress.sh; ARMS only decides whether the leg runs it or runs everything
+          # the suite contains. `all` is ~2.6x the arms (21 vs 8) and still lands inside the job timeout.
+          ARMS="${{ inputs.arms }}" bash ci/jcstress.sh default 1 results "$KNOBS"
 
       # Presentation lives here, assertions do not. ci/jcstress.sh still fails the job; this step only shows what
       # that verdict was built on, because a green run from a script that silently dropped an arm looks identical

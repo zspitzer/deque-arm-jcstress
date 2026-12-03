@@ -34,6 +34,9 @@ RESULTS="${3:?$USAGE}"
 # asking about. This repo has two negative controls (fillnofence, novalidate) and both are
 # knob-shaped, which is exactly why the header has to state which one ran.
 KNOBS="${4:-}"
+# Which arms to run. `filter` is the push leg's 8; `all` is the whole suite. Normalised here, next to
+# KNOBS, because the header line records it - normalising below that line would print an empty value.
+ARMS="${ARMS:-filter}"
 
 JAR="jcstress/target/jcstress.jar"
 if [ ! -f "$JAR" ]; then
@@ -80,7 +83,7 @@ MiddleInsertBackVsGet MiddleInsertFrontVsGet MiddleInsertGrowth"
 
 : > jcstress.txt
 echo "# knobs=${KNOBS:-<none>}" | tee -a jcstress.txt
-echo "# mode=$MODE repeat=$REPEAT results=$RESULTS" | tee -a jcstress.txt
+echo "# mode=$MODE repeat=$REPEAT results=$RESULTS arms=$ARMS" | tee -a jcstress.txt
 rc=0
 
 # Do NOT pass -c. The runner's core count is load-bearing: jcstress runs one thread per @Actor,
@@ -100,6 +103,26 @@ rc=0
 # workflow's own comment says ~590) and the job never finishes.
 FILTER='DequeStress\.(ReuseFillSet|ReuseFillResize|ReuseEndNegativeKey|MiddleInsert\w+|Middle\w+ShiftVsToArray)'
 
+
+# ---- ARMS: the push filter, or the whole suite ---------------------------------------------
+# ARMS=all runs every arm in the suite, including the 13 deliberately excluded above. Dispatch only - the
+# push leg pays for the 8 that can actually change with this patch. The expected list is DERIVED from
+# `-l` rather than hand-listed, because a hand-typed 21-name list is how this file once ended up
+# expecting MiddleBackShiftVsGet, which the filter does not select. Deriving it makes the arm-count
+# assertion self-consistent: the run must name every arm the filter could have run. Below the FILTER
+# assignment on purpose - above it, that assignment quietly overrode the preset.
+case "$ARMS" in
+	all)
+		FILTER='DequeStress\.'
+		EXPECTED_ARMS="$(java -jar "$JAR" -l 2>/dev/null | grep -oE 'bench\.DequeStress\.[A-Za-z]+' | sed -E 's/.*\.//' | sort | tr '\n' ' ')"
+		;;
+	filter)
+		;;
+	*)
+		echo "unknown ARMS='$ARMS' - expected 'filter' or 'all'" >&2
+		exit 1
+		;;
+esac
 for i in $(seq 1 "$REPEAT"); do
 	echo "=== iteration $i" | tee -a jcstress.txt
 	java -jar "$JAR" \
