@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# The gate runner: one cell set, fixed flags, a host header, and a baseline to diff against.
+#
+#   ci/gate.sh <arm> [gate]
+#
+# Stolen from the KV spike's ci/gate.sh, and it exists for the same reason: a followups item is
+# re-run over and over - before a change, after a change, again on another host - and every
+# hand-typed run drifts. Fork count, iterations, the size sweep and the cell filter all change
+# between runs, and then two captures are not the same measurement. This makes "same cells, same
+# host, same flags" mechanical instead of remembered.
+#
+# Two arms, deliberately different costs:
+#
+#   ci/gate.sh smoke [gate]   -f 1 -wi 2 -i 3   (~40s)  direction only
+#   ci/gate.sh gate  [gate]   -f 3 -wi 3 -i 8   (~7 min) a decision
+#
+# **Never make a decision from smoke.** It tells you which way a change moved, not how far.
+#
+# The header is not decoration. Every capture states its knobs, its flags and the vector config,
+# because ArrayOperationPartialInlineSize defaults to 0 and System.arraycopy inlining is what makes
+# the compaction shapes win - so a capture without it is not comparable to one with it.
+#
+#   ci/gate.sh smoke scan                 # direction on the item 1 cells
+#   ci/gate.sh gate scan                  # a decision on the item 1 cells
+#   ci/gate.sh baseline scan              # adopt the current capture as the baseline
+#   KNOBS='-Darray.scanPlain=true' ci/gate.sh gate scan    # the knob shape, not the shipped one
+#   TAG=before ci/gate.sh gate scan       # name the capture
+#
+# Writes (in OUT): <tag>.txt, and <gate>-baseline.txt when adopting one.
+# Exit: 0 measured something, 1 otherwise.
+
+set -euo pipefail
+
+ARM="${1:-gate}"
+GATE="${2:-scan}"
+JAR="${JAR:-target/benchmarks.jar}"
+TAG_SRC="${TAG:-}"
+OUT="${OUT:-test-output/analysis}"
+# KNOBS is the model's sysprop axis, kept separate from JMH_FLAGS so a JVM-flag probe and a
+# code-shape A/B stay distinguishable in the header.
+JVM_FLAGS="${JMH_FLAGS:-} ${KNOBS:-}"
+
+case "$ARM" in
+	smoke)    F=1; WI=2; I=3; W=300ms; R=300ms ;;
+	gate)     F="${F:-3}"; WI="${WI:-3}"; I="${I:-8}"; W="${W:-500ms}"; R="${R:-500ms}" ;;
+	# the baseline arm copies an accepted capture into the baseline file and runs no JMH
+	baseline) OUT_COPY=1 ;;
+	*) echo "unknown arm '$ARM' (smoke|gate|baseline)" >&2; exit 1 ;;
+esac
+
+# The cell sets. Each is one question. JMH takes the regex as a positional argument - there is no
+# -re/-regex - and a filter typed through cmd.exe splits on the '|', so this runs java from bash.
+case "$GATE" in
+	# The read-path followups spec's item 1: scan() pays getAcquire per element. The four cells differ
+	# ONLY in where the target is, so the delta between hitFirst and miss is the walk, not the loop.
+	# synclist is the monitor-based comparison: it holds the list lock for the whole scan, so it is
+	# the shape a plain-load rewrite is being measured against, not a variant of it.
+	scan)     CELLS='ScanBench\.(hitFirst|hitMid|hitLast|miss)$'; SWEEP=10,1000,100000 ;;
+	# The point read: deque against the list it replaces. This is the cell the port was justified on.
+	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$'; SWEEP=10,1000,100000 ;;
+	# The bulk read through range(): duplicate()/toArray() ride on this.
+	bulk)     CELLS='ReadBench\.(iterate)$'; SWEEP=10,1000,100000 ;;
+	*) echo "unknown gate '$GATE' (scan|read|bulk)" >&2; exit 1 ;;
+esac
+
+if [ ! -f "$JAR" ]; then
+	echo "no $JAR - run 'mvn -B -q -DskipTests package' first" >&2
+	exit 1
+fi
+
+# Fail before the forks, not after them. The zero-Result check at the end catches the same condition, but
+# only once the arm has burned its full wall clock. A typo'd cell name should cost a second, not 30 minutes,
+# and the count also goes in the header so the capture records the scale of the run.
+LIST=$(java -jar "$JAR" -l "$CELLS" 2>/dev/null | grep -c '^bench\.' || true)
+
+IFS=',' read -ra SW <<< "$SWEEP"
+CONFIGS=$(( LIST * ${#SW[@]} ))
+if [ "${LIST:-0}" -eq 0 ]; then
+	echo "gate '$GATE' matched 0 benchmarks with filter '$CELLS' - nothing was run" >&2
+	exit 1
+fi
+echo "# cells=$LIST configs=$CONFIGS (cells x ${#SW[@]} sweep sizes)"
+
+mkdir -p "$OUT"
+
+if [ "${OUT_COPY:-}" = 1 ]; then
+	# the baseline is a copy of the last accepted gate capture, not of an arm named `baseline`
+	src="$OUT/${TAG_SRC:-$GATE-gate}.txt"
+	[ -f "$src" ] || { echo "no capture at $src" >&2; exit 1; }
+	cp "$src" "$OUT/$GATE-baseline.txt"
+	echo "baseline: $OUT/$GATE-baseline.txt"
+	exit 0
+fi
+
+TAG="${TAG_SRC:-$GATE-$ARM}"
+CAPTURE="$OUT/$TAG.txt"
+{
+	echo "# ci/gate.sh arm=$ARM gate=$GATE"
+	echo "# host=$(uname -m) nproc=$(nproc 2>/dev/null || echo '?')"
+	echo "# java=$(java -version 2>&1 | head -1)"
+	echo "# cpu=$({ grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2; } 2>/dev/null | tr -s ' ' || echo '?')$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)"
+	echo "# vector_flags=$(java $JVM_FLAGS -XX:+UnlockDiagnosticVMOptions -XX:+PrintFlagsFinal -version 2>/dev/null | grep -E '^( *)intx MaxVectorSize|^( *)bool UseSuperWord|^( *)int UseAVX|^( *)intx ArrayOperationPartialInlineSize' | awk '{print $2 "=" $4}' | tr '\n' ' ')"
+	echo "# jvm_flags=${JVM_FLAGS:-<none>}"
+	echo "# knobs=${KNOBS:-<none>}"
+	echo "# sweep=$SWEEP"
+	echo "# cells=$CELLS"
+	echo "# forks=$F warmup=$WI x $W, measure=$I x $R"
+	echo
+} | tee "$CAPTURE"
+
+RC=0
+# verify.bat runs JMH too and leaves jmh.lock behind, which a second run refuses without this
+java $JVM_FLAGS -Djmh.ignoreLock=true -jar "$JAR" "$CELLS" \
+	-p "size=$SWEEP" \
+	-f "$F" -wi "$WI" -i "$I" -w "$W" -r "$R" \
+	-prof gc -rf json -rff "$OUT/$TAG.json" >> "$CAPTURE" 2>&1 || RC=$?
+
+# A clean exit code is not evidence that anything was measured: a filter matching nothing leaves an
+# empty capture, and JMH's "No matching benchmarks" goes to the log rather than failing the process.
+# A gate that measured nothing has to say so, the same way ci/jcstress.sh asserts the arm count.
+if ! grep -q '^Result ' "$CAPTURE"; then
+	echo "::error::capture $CAPTURE has zero Result rows - the filter matched nothing"
+	echo "::error::cells=$CELLS  sweep=$SWEEP"
+	exit 1
+fi
+
+echo "done. RC=$RC  $CAPTURE"
+if [ -f "$OUT/$GATE-baseline.txt" ]; then
+	echo "baseline: $OUT/$GATE-baseline.txt  (diff -u against $CAPTURE)"
+else
+	echo "no baseline yet. adopt this capture with: TAG=$TAG ci/gate.sh baseline $GATE"
+fi
+exit "$RC"
