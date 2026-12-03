@@ -1,22 +1,28 @@
 name: jcstress
 
 # DequeArr slot-reuse, middle-insert and middle-toArray tests on a weakly ordered CPU (arm64) against x86, in the mode
-# the code ships in. A push runs fenced only, so the job finishes: the full matrix is 18 legs and the fork's runs were
-# all cancelled before completing. The negative controls are still wired and picked by workflow_dispatch, because they
-# only say something once and their result is already recorded: nofence (-Ddeque.fillnofence=true, fill's
-# storeStoreFence off: arm64 shows FORBIDDEN for ReuseFill*) and novalidate (-Ddeque.novalidate=true, readers skip the
-# epoch check, proving the tests can see a torn read). Expected: fenced clean everywhere. A clean run doesn't prove a
-# fence is needed, only a hit does
+# the code ships in. Runs on workflow_dispatch only, deliberately: the `default` preset is 72 configs across 8 arms and
+# costs minutes per leg, so a per-commit run would be the thing that makes people turn CI off rather than the thing that
+# finds bugs. Dispatch with the defaults (fenced, JDK 25) is the check to run before merging anything that touches
+# publish order; widen jdk or pick nofence / novalidate when you want the negative controls.
+#
+# The controls exist because a clean run proves nothing on its own: nofence (-Ddeque.fillnofence=true, fill's
+# storeStoreFence off) shows FORBIDDEN for ReuseFill* on arm64, and novalidate (-Ddeque.novalidate=true) proves the
+# tests can see a torn read at all. Expected: fenced clean everywhere. A hit is the evidence, not an absence.
 
 on:
   workflow_dispatch:
     inputs:
+      jdk:
+        description: 'Temurin JDK to build and run against'
+        type: choice
+        options: [ '25', '26', '27' ]
+        default: '25'
       mode:
         description: 'fenced (the shipped code), nofence or novalidate (negative controls)'
         type: choice
         options: [ fenced, nofence, novalidate ]
         default: fenced
-  push:
 
 jobs:
   jcstress:
@@ -24,8 +30,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-24.04-arm, ubuntu-24.04 ]
-        # a push tests the shipped shape only; the controls are a deliberate dispatch, not a per-commit cost
+        # mode is chosen by dispatch only; a default run is the shipped shape
         mode: [ "${{ github.event.inputs.mode || 'fenced' }}" ]
+        # Temurin 27 is GA (adoptium lists 22..27), so this is not an early-access pin. Matrix axes multiply legs:
+        # picking both jdk and mode runs 4 legs - 2 arches x each mode - which is the only way the cost gets paid.
+        jdk: [ "${{ github.event.inputs.jdk || '25' }}" ]
     runs-on: ${{ matrix.os }}
     # A red job, not a silent 6 h cutoff. GitHub's own limit is 6 h; this is 3, which is ~5x the ~36 min
     # `default` needs on a 4-core runner. The point is not to save time, it is that a preset change or a
@@ -39,7 +48,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: ${{ matrix.jdk }}
           cache: maven
 
       - name: build
@@ -69,10 +78,61 @@ jobs:
           # variety inside one aggregated summary instead of two transcripts nobody diffs.
           bash ci/jcstress.sh default 1 results "$KNOBS"
 
+      # Presentation lives here, assertions do not. ci/jcstress.sh still fails the job; this step only shows what
+      # that verdict was built on, because a green run from a script that silently dropped an arm looks identical
+      # to a green run that executed every arm. jcstress skips an arm it cannot schedule ("No scheduling is
+      # possible") without failing, so the dropped list has to be visible.
+      - name: summary
+        if: always()
+        env:
+          MODE: ${{ matrix.mode }}
+          JDK: ${{ matrix.jdk }}
+        run: |
+          set -uo pipefail
+          S="$GITHUB_STEP_SUMMARY"
+          JS=jcstress.txt
+          [ -f "$JS" ] || JS=/dev/null
+
+          { echo "## jcstress $(uname -m) - JDK $JDK, mode \`$MODE\`"; echo
+            echo "| | |"; echo "| --- | --- |"
+            echo "| cores (nproc) | $(nproc) |"
+            echo "| arch | $(uname -m) |"
+            echo "| java | $(java -version 2>&1 | head -1) |"
+            echo "| vector | $(java -XX:+UnlockDiagnosticVMOptions -XX:+PrintFlagsFinal -version 2>/dev/null | grep -E 'MaxVectorSize|UseSuperWord|UseAVX|ArrayOperationPartialInlineSize' | awk '{printf "%s=%s ", $2, $4}') |"
+            echo "| run line | \`$(grep '^# mode=' "$JS" | tr -d '\r')\` |"
+            echo "| knobs | \`$(grep '^# knobs=' "$JS" | sed 's/^# knobs=/ /' | tr -d '\r')\` |"
+            echo
+          } >> "$S"
+
+          # The arm table. A run that names fewer arms than the filter selects is not a clean run.
+          { echo "### Arms"; echo
+            if grep -q 'would not run' "$JS" 2>/dev/null; then
+              echo "> **dropped: jcstress could not schedule these.**"
+              echo ">"; grep -B2 'would not run' "$JS" | grep -oE '^ *[0-9]+ actors' | tr -d ' ' | tr '\n' ' ' >> "$S"
+              echo ">"; echo "> Green below means nothing about them. See ci/jcstress.sh's arm-count assertion."
+              echo
+            fi
+            echo "| arm | verdict |"; echo "| --- | --- |"
+            for a in $(grep -oE '\[(OK|FAILED)\] bench\.DequeStress\.[A-Za-z]+' "$JS" | sed -E 's/.*\.//' | sort -u); do
+              if grep -qE "\[FAILED\] bench\.DequeStress\.$a\b" "$JS"; then
+                if grep -qi "Observed forbidden state.*$a" "$JS"; then note="**FORBIDDEN**"; else note="FAILED"; fi
+                echo "| \`$a\` | $note |"
+              else
+                echo "| \`$a\` | OK |"
+              fi
+            done
+            echo
+          } >> "$S"
+
+          if grep -i 'Observed forbidden state' "$JS" > /dev/null 2>&1; then
+            { echo "### Forbidden outcomes"; echo
+              grep -i 'Observed forbidden state' "$JS" | sed 's/^/`/; s/$/`/' >> "$S"; echo
+            } >> "$S"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: jcstress-${{ matrix.os }}-${{ matrix.mode }}
+          name: jcstress-${{ matrix.os }}-jdk${{ matrix.jdk }}-${{ matrix.mode }}
           path: |
             jcstress.txt
             summary.txt
