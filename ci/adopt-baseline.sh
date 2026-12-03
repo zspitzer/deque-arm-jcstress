@@ -42,6 +42,7 @@ mkdir -p "$OUT"
 
 copied=0
 skipped=0
+weak=0
 for d in "$SRC"/*/; do
 	[ -d "$d" ] || continue
 	name=$(basename "$d")
@@ -77,13 +78,14 @@ for d in "$SRC"/*/; do
 		skipped=$((skipped + 1))
 		continue
 	fi
-	# Keep only what ci/perf-matrix.py reads: benchmark, params, score and the error bar. The full JMH JSON
-	# carries the gc profile and every secondary metric, which is 172K per leg; a committed baseline has to
-	# stay diffable. scoreError is the one secondary metric that is not optional - without it a baseline
-	# cannot tell a round whether its ratio straddles 1.0, and perf-matrix.py can only ever print a bare ratio
-	# against it. So a baseline adopted before this discipline is weaker than one adopted after.
-	python - "$src_file" "$dst" <<'PY' || { rm -f "$dst"; echo "skip: '$name' did not trim to JSON" >&2; continue; }
-import json, sys
+	# A baseline with no error bar is not a baseline: perf-matrix.py can print a ratio against it,
+	# but can never say whether that ratio straddles 1.0, so a null scoreError silently degrades
+	# every `vs baseline` cell to a bare number. Refuse it here, where the knowledge is.
+	# Write aside and move only on success: json.dump("w") truncates $dst before it knows the write
+	# worked, so a python failure mid-dump would leave a live committed baseline empty or half-written.
+	tmp="$dst.tmp"
+	if python - "$src_file" "$tmp" <<'PY'
+import json, math, sys
 src, dst = sys.argv[1], sys.argv[2]
 recs = json.loads(open(src, encoding="utf-8").read())
 keep = [{
@@ -94,11 +96,31 @@ keep = [{
 		"scoreError": (r.get("primaryMetric") or {}).get("scoreError"),
 	},
 } for r in recs if (r.get("primaryMetric") or {}).get("score") is not None]
+no_err = [ r["benchmark"] for r in keep
+           if not isinstance(r["primaryMetric"]["scoreError"], (int, float))
+           or math.isnan(r["primaryMetric"]["scoreError"]) ]
+if no_err:
+	print(f"no scoreError on {len(no_err)} of {len(keep)} records", file=sys.stderr)
+	sys.exit(3)
 json.dump(keep, open(dst, "w", encoding="utf-8"), indent=1)
 PY
-	echo "adopt: $dst"
-	copied=$((copied + 1))
+		then
+			mv "$tmp" "$dst"
+			echo "adopt: $dst"
+			copied=$((copied + 1))
+		else
+			rc=$?
+			# Discard the scratch file, never $dst: a refusal must leave the previous capture intact.
+			rm -f "$tmp"
+			if [ "$rc" = 3 ]; then
+				echo "skip: '$name' has no scoreError - refusing to adopt a baseline that could never print a straddle" >&2
+				weak=$((weak + 1))
+			else
+				echo "skip: '$name' did not trim to JSON" >&2
+			fi
+			continue
+		fi
 done
 
-echo "baselines in $OUT: $copied adopted, $skipped skipped"
+echo "baselines in $OUT: $copied adopted, $skipped skipped, $weak refused for no scoreError"
 [ "$copied" -gt 0 ] || { echo "::error::nothing adopted - check the artifact dir and the gate filter" >&2; exit 1; }
