@@ -27,6 +27,12 @@ jobs:
         # a push tests the shipped shape only; the controls are a deliberate dispatch, not a per-commit cost
         mode: [ "${{ github.event.inputs.mode || 'fenced' }}" ]
     runs-on: ${{ matrix.os }}
+    # A red job, not a silent 6 h cutoff. GitHub's own limit is 6 h; this is 3, which is ~5x the ~36 min
+    # `default` needs on a 4-core runner. The point is not to save time, it is that a preset change or a
+    # filter widening that pushes the leg past the budget must FAIL, because a run cut off mid-suite
+    # reports zero arms and reads as "nothing found" rather than "nothing finished". Both failed KV
+    # dispatches and all three fork runs died exactly that way.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -39,24 +45,29 @@ jobs:
       - name: build
         run: mvn -B -q -f jcstress/pom.xml -DskipTests package
 
-      # one JVM config (-jvmArgs disables the flag matrix, which plans ~590 configs per test in stress mode and blows
-      # the 6h job limit), repeated so a rare reordering gets more chances; a FORBIDDEN hit fails the iteration, not the loop
+      # The leg lives in ci/jcstress.sh, not here. It owns the filter, the expected-arm list, -v, the
+      # arm-count assertion and the forbidden-outcome check. Inlining that block is how the FORBIDDEN
+      # / "passed" grep survived in both the arm and x86 copies in the spike this came from; one script
+      # cannot drift from itself. This step only translates `mode` into the knob the script records.
+      #
+      # -jvmArgs inside the script disables jcstress's flag matrix, which plans ~590 configs per test
+      # in stress mode and blows the 6 h job limit. A FORBIDDEN hit fails the run, not just the iteration.
       - name: jcstress
         run: |
-          set -o pipefail
-          JVM="-XX:+UnlockDiagnosticVMOptions"
-          if [ "${{ matrix.mode }}" = "nofence" ]; then JVM="$JVM -Ddeque.fillnofence=true"; fi
-          if [ "${{ matrix.mode }}" = "novalidate" ]; then JVM="$JVM -Ddeque.novalidate=true"; fi
+          set -euo pipefail
+          KNOBS=""
+          if [ "${{ matrix.mode }}" = "nofence" ]; then KNOBS="-Ddeque.fillnofence=true"; fi
+          if [ "${{ matrix.mode }}" = "novalidate" ]; then KNOBS="-Ddeque.novalidate=true"; fi
           nproc
-          rc=0
-          for i in 1 2; do
-            echo "=== iteration $i" | tee -a jcstress.txt
-            # Middle*ShiftVsToArray is the bulk-read path (range()) under a middle shift, which the insert tests don't reach
-            java -jar jcstress/target/jcstress.jar -t 'DequeStress\.(ReuseFillSet|ReuseFillResize|ReuseEndNegativeKey|MiddleInsert\w+|Middle\w+ShiftVsToArray)' \
-              -m stress -jvmArgs "$JVM" -r results/$i 2>&1 | grep -v -E "^\((ETA|Sampling|JVMs|CPUs|Results):" | tee -a jcstress.txt || rc=1
-          done
-          grep -E "FAILED|FORBIDDEN|passed|failed" jcstress.txt | tail -40
-          exit $rc
+          java -version 2>&1 | head -3
+          # `default` (9 forks per arm), NOT `stress`. See the budget note on the job below: stress is 800
+          # launches for this filter and ~400 min on a 4-core runner, so it is cut off at the 6 h limit
+          # having reported nothing - which is what happened to all three fork runs (2h30m, 3h17m, 1h02m)
+          # and is misrecorded as "cancelled" in the testbed spec. Measured here 2026-12-03: default, 8
+          # arms, 72 configs, 85 s, 72/72 passed. Repeat is 1 because raising -f is cheaper than repeating:
+          # `-f 5 x 2 repeats` and `-f 10 x 1` launch the same number of JVMs, but the second puts the
+          # variety inside one aggregated summary instead of two transcripts nobody diffs.
+          bash ci/jcstress.sh default 1 results "$KNOBS"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -64,4 +75,5 @@ jobs:
           name: jcstress-${{ matrix.os }}-${{ matrix.mode }}
           path: |
             jcstress.txt
+            summary.txt
             results

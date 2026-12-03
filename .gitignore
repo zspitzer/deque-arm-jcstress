@@ -10,3 +10,8 @@ test-output/
 results/
 jcstress-results-*
 *.bin.gz
+
+# ci/jcstress.sh writes these into CWD on every run. They are per-run transcripts, not sources -
+# a committed one is a stale claim about a run nobody can reproduce.
+jcstress.txt
+summary.txt
