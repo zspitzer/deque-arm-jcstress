@@ -45,7 +45,14 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.jdk }}
-          cache: maven
+      # Same cache key as jcstress.yml, so a perf round and a jcstress round restore the same ~/.m2 rather than each
+      # warming its own. See the comment there for why the key carries no os or JDK.
+      - name: cache maven
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('pom.xml', 'jcstress/pom.xml') }}
+          restore-keys: maven-
 
       - name: build
         run: mvn -B -q -DskipTests package

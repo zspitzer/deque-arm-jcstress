@@ -49,7 +49,16 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.jdk }}
-          cache: maven
+      # Cache ~/.m2 explicitly rather than using setup-java's cache: maven input. setup-java keys its cache on os
+      # and JDK, so a matrix of arches and JDKs rebuilds the same artifact store several times and then all of them
+      # hit Maven Central cold at once - run 47013900790 took a 429 on jmh-generator-annprocess. The artifact store
+      # does not care about os or Java version, so the key is only the pom hash, and one entry serves every leg.
+      - name: cache maven
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('pom.xml', 'jcstress/pom.xml') }}
+          restore-keys: maven-
 
       - name: build
         run: mvn -B -q -f jcstress/pom.xml -DskipTests package
