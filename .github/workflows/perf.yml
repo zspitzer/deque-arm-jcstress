@@ -27,7 +27,37 @@ on:
         options: [ smoke, gate ]
         default: smoke
 
+
+
 jobs:
+  # One job builds both modules so ~/.m2 is populated once, and every matrix leg restores that instead of eight cold
+  # `mvn` runs hitting Maven Central at the same time. Round 47014401854 proved the cache alone is not enough: on the
+  # first round with a new key there is nothing to restore, so all eight legs still fetched cold and Central 429'd two
+  # of them. This makes Central traffic a function of the key, not of the matrix width.
+  warm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: cache maven
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('pom.xml', 'jcstress/pom.xml') }}
+          restore-keys: maven-
+
+      # Both modules, because the perf legs need jmh and the jcstress leg needs jcstress's own dependency set. Only
+      # the cache matters here - a build failure in this job still saves whatever was downloaded before it.
+      - name: fetch dependencies
+        run: |
+          mvn -B -q -DskipTests package
+          mvn -B -q -f jcstress/pom.xml -DskipTests package
   perf:
     strategy:
       # A leg failing for a reason unrelated to the measurement must not erase the legs that produced data.
@@ -36,8 +66,8 @@ jobs:
         os: [ ubuntu-24.04-arm, ubuntu-24.04 ]
         jdk: ${{ fromJSON(inputs.jdk) }}
         gate: ${{ fromJSON(inputs.gate) }}
+    needs: warm
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -74,7 +104,7 @@ jobs:
   # One table across every leg. It runs whether the legs passed or failed, because the failure of one leg is itself
   # something worth seeing next to the numbers the others produced.
   compare:
-    needs: perf
+    needs: [ perf, warm ]
     if: always()
     runs-on: ubuntu-24.04
     steps:
