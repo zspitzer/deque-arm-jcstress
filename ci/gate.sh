@@ -60,10 +60,11 @@ case "$GATE" in
 	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$'; SWEEP=10,1000,100000 ;;
 	# The bulk read through range(): duplicate()/toArray() ride on this.
 	bulk)     CELLS='ReadBench\.(iterate)$'; SWEEP=10,1000,100000 ;;
-	# Append-shaped accumulation: arr = [], then append in a loop, request-local. BuildBench scores the whole build, so
-	# the per-append number is score/size and ci/perf-matrix.py derives it. Growth copies and per-op allocation cost are
-	# blended in this cell by construction - splitting them needs a pre-sized append cell, deliberately not here yet.
-	build)    CELLS='BuildBench\.appendLoop$'; SWEEP=10,1000,100000 ;;
+	# Append-shaped accumulation: arr = [], then append in a loop, request-local. BuildBench scores the whole
+	# build, so the per-append number is score/size and ci/perf-matrix.py derives it. appendPresized builds into
+	# an array already sized to the final length, so the delta against appendLoop is reallocation cost rather
+	# than append cost - the split a DEFAULT_CAP decision needs and appendLoop cannot give on its own.
+	build)    CELLS='BuildBench\.(appendLoop|appendPresized)$'; SWEEP=10,1000,100000 ;;
 	*) echo "unknown gate '$GATE' (scan|read|bulk|build)" >&2; exit 1 ;;
 esac
 

@@ -11,7 +11,18 @@ import java.util.function.Consumer;
  */
 final class PlainArr implements Arr {
 
-	private final ArrayList<Object> list = new ArrayList<>();
+	private final ArrayList<Object> list;
+
+	// no-arg ArrayList starts empty and allocates on the first add; that is what PlainArr did before cap, so the
+	// no-arg path must not take the exact-capacity constructor below
+	PlainArr() {
+		list = new ArrayList<>();
+	}
+
+	// exact capacity: the shape a caller that knows the size up front takes
+	PlainArr(int cap) {
+		list = new ArrayList<>(cap);
+	}
 
 	@Override
 	public Object get(int key) {

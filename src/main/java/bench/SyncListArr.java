@@ -14,7 +14,16 @@ import java.util.function.Consumer;
  */
 final class SyncListArr implements Arr {
 
-	private final List<Object> list = Collections.synchronizedList(new ArrayList<>());
+	private final List<Object> list;
+
+	SyncListArr() {
+		list = Collections.synchronizedList(new ArrayList<>());
+	}
+
+	// exact capacity: the shape a caller that knows the size up front takes
+	SyncListArr(int cap) {
+		list = Collections.synchronizedList(new ArrayList<>(cap));
+	}
 
 	// ListAsArray.getE: 2 monitors for a positive key, up to 4 for a negative one
 	@Override

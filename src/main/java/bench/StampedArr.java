@@ -16,9 +16,17 @@ import java.util.function.Consumer;
 final class StampedArr implements Arr {
 
 	private final StampedLock sl = new StampedLock();
-	private Object[] data = new Object[10];
+	private Object[] data;
 	private int size;
 
+	StampedArr() {
+		this(10);
+	}
+
+	// exact capacity: the shape a caller that knows the size up front takes
+	StampedArr(int cap) {
+		data = new Object[cap];
+	}
 	private static int index(int key, int n) {
 		if (key > 0) return key > n ? -1 : key - 1;
 		return key == 0 || n + key < 0 ? -1 : n + key;

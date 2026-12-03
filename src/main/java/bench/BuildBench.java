@@ -48,4 +48,16 @@ public class BuildBench {
 		}
 		return a;
 	}
+
+	// The same build into an array built at the exact final size, so no growth copy ever happens. The delta
+	// against appendLoop is reallocation cost, not append cost - which is the split a DEFAULT_CAP decision
+	// needs and appendLoop cannot give on its own.
+	@Benchmark
+	public Arr appendPresized() {
+		Arr a = Arrs.create(impl, values.length);
+		for (Object v: values) {
+			a.append(v);
+		}
+		return a;
+	}
 }
