@@ -5,14 +5,16 @@ that owns it rather than restating the rule.
 
 ## Number display
 
-One renderer: `ci/perf-matrix.py`. Three helpers, and no formatting lives anywhere else in this repo
-— there is no awk here, and `ci/gate.sh` and `ci/jcstress.sh` print raw transcripts, not summaries.
+One renderer: `ci/perf-matrix.py`. Four helpers, and no formatting lives anywhere else in this repo
+— no awk for number formatting (the two awk uses in `ci/gate.sh` and `ci/jvmprobe.sh` extract JVM
+flags for the banner), and `ci/gate.sh` and `ci/jcstress.sh` print raw transcripts, not summaries.
 
 | helper | owns | find it with |
 | --- | --- | --- |
 | `short(key)` | param display — `size=100000` → `size=100k` | `rg -n 'def short' ci/perf-matrix.py` |
 | `score(value)` | ns score precision and `k`/`M` abbreviation | `rg -n 'def score' ci/perf-matrix.py` |
 | `mark(value, base)` | the score cell, the ratio, and every marker | `rg -n 'def mark' ci/perf-matrix.py` |
+| `ratio_mark(now, base)` | the `vs baseline` cell: the same arithmetic as `mark()`, no score to show | `rg -n 'def ratio_mark' ci/perf-matrix.py` |
 
 ### Precision
 
@@ -26,13 +28,14 @@ the row — the ratio between legs. Magnitude is a bad proxy for precision; see 
 
 ### Markers
 
-Defined once as `SOFT` / `NOISE` / `STRADDLE` in `ci/perf-matrix.py`, next to `ERR_MARK`, and printed in a
+Defined once as `SOFT` / `NOISE` / `STRADDLE` in `ci/perf-matrix.py`, next to the two thresholds they
+test against (`ERR_MARK` and `NOISE_BAND`), and printed in a
 `LEGEND` line at the top of every matrix so they are never unexplained.
 
 | marker | means |
 | --- | --- |
 | `±N%` | JMH's own error bar is ≥ `ERR_MARK` (5%) of the score — the measurement itself is soft |
-| `≈` | the ratio is inside the runner's ~10% round-to-round noise band |
+| `≈` | the ratio is inside the runner's `NOISE_BAND` (10%) round-to-round noise band |
 | `≶` | the two error bars propagated in quadrature straddle 1.0, so the direction is unknown |
 
 These are three different uncertainties and must stay separate: `±` is JMH's confidence interval
@@ -96,7 +99,8 @@ the same rules locally rather than reach for this file.
 The files that encode them here:
 
 - `ci/perf-matrix.py` — the only summary renderer in this repo: `short()`, `score()`, `mark()`, and the
-  marker constants `SOFT` / `NOISE` / `STRADDLE` alongside `ERR_MARK`.
+  marker constants `SOFT` / `NOISE` / `STRADDLE`, alongside the thresholds they test against
+  (`ERR_MARK`, `NOISE_BAND`) — that pairing is what the markers are, and it is what to copy.
 - `ci/adopt-baseline.sh` — the trimmed record is keyed `"score"` and `"scoreError"`, and nothing else.
 - `rows()` in `ci/perf-matrix.py` — the contract every capture reader must honour.
 

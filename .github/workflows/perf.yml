@@ -128,6 +128,12 @@ jobs:
           pattern: perf-*
           path: legs
 
+      # Baselines are committed by hand, so a file adopted from a capture that predates the
+      # scoreError rule, or copied into the wrong tier/gate, is a failure nobody else sees: the
+      # table below would print bare ratios that look decision-grade. Check them before printing.
+      - name: baselines
+        run: bash ci/verify-baselines.sh
+
       # Written to a file first rather than piped into the summary, because Actions' default shell has no pipefail
       # and a `| tee` would report tee's exit code instead of the matrix's.
       # Baselines are committed under baselines/<tier>/ and come from the checkout, so the ref is a file in

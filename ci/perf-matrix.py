@@ -69,6 +69,9 @@ def rows(path: Path):
 # A score whose own error bar is this fraction of its value gets a marker, per the followups spec's
 # measurement protocol: a soft measurement should not look as precise as a hard one.
 ERR_MARK = 0.05
+# The band a ratio has to clear before it reads as a finding, independent of JMH's own error bar:
+# the runner moves this much between rounds, and no amount of error propagation fixes that.
+NOISE_BAND = 0.10
 # The three markers, and the legend that explains them. Words take up more room than the number the
 # cell is actually reporting, so they are symbols defined once here and stated once in the header.
 SOFT = "\u00b1"        # JMH's own error bar is >= ERR_MARK of the score
@@ -130,7 +133,21 @@ def mark(value: tuple[float | None, float | None] | None, base: tuple[float | No
 	if rel is not None and d * (1 - rel) <= 1.0 <= d * (1 + rel):
 		return f"{cell} ({d:.2f}× {STRADDLE})"
 	# a ratio inside the runner's own noise band is reported as such rather than read as a finding
-	return f"{cell} ({d:.2f}×)" + (f" {NOISE}" if abs(d - 1.0) < 0.10 else "")
+	return f"{cell} ({d:.2f}×)" + (f" {NOISE}" if abs(d - 1.0) < NOISE_BAND else "")
+
+
+def ratio_mark(now: tuple[float | None, float | None], base: tuple[float | None, float | None]) -> str:
+	"""A ratio cell on its own, for the `vs baseline` table: same uncertainty arithmetic as `mark()`,
+	without a score to display. The markers are not reimplemented here."""
+	s, e = now
+	b, be = base
+	d = s / b
+	rel = ((e / s) ** 2 + (be / b) ** 2) ** 0.5 if (e and be) else None
+	if rel is not None and d * (1 - rel) <= 1.0 <= d * (1 + rel):
+		return f"{d:.2f}× {STRADDLE}"
+	flag = f" {SOFT}{100 * e / s:.0f}%" if e and s and e / s >= ERR_MARK else ""
+	return f"{d:.2f}×" + flag + (f" {NOISE}" if abs(d - 1.0) < NOISE_BAND else "")
+
 
 
 def header(order: list[str]) -> str:
@@ -181,13 +198,22 @@ def main(argv: list[str]) -> int:
 	# in names the tier. Only a ratio of two runs of the same cells on the same host cancels that host's
 	# systematic error, so this compares a leg against its own previous round, never against another leg.
 	bases: dict[str, dict] = {}
+	weak_bases: list[str] = []
 	if base_dir:
 		for f in sorted(base_dir.glob("*.json")):
 			per = {}
+			missing = 0
 			for b, key, score, err in rows(f):
 				per[(b, key)] = (score, err)
+				# A baseline with no error bar is strictly weaker than one adopted with it: a ratio
+				# against it can never say whether it straddles 1.0, so say so rather than printing a
+				# bare number that looks decision-grade.
+				if err is None or err != err:
+					missing += 1
 			if per:
 				bases[base_label(f.stem)] = per
+				if missing:
+					weak_bases.append(f"{f.name} ({missing}/{len(per)})")
 
 	if not legs:
 		print("no primary metrics found in any capture", file=sys.stderr)
@@ -213,6 +239,10 @@ def main(argv: list[str]) -> int:
 	if bases:
 		print(f"Baselines: {base_dir} ({len(bases)} legs) - the `vs baseline` table below compares each leg with")
 		print("its own committed capture, which is the only comparison that cancels a host's systematic error.")
+		if weak_bases:
+			print(f"{len(weak_bases)} baseline file(s) carry no scoreError: {', '.join(weak_bases)}. Those")
+			print("`vs baseline` ratios cannot show `≶`, so they read as bare numbers - re-adopt them with")
+			print("ci/adopt-baseline.sh, don't hand-edit.")
 	elif base_dir:
 		print(f"No committed baseline in {base_dir} - every `vs baseline` cell below will be empty.")
 
@@ -256,9 +286,8 @@ def main(argv: list[str]) -> int:
 					if now is None or now[0] is None or bl is None or not bl[0]:
 						row.append("-")
 						continue
-					d = now[0] / bl[0]
-					flag = f" {SOFT}{100 * now[1] / now[0]:.0f}%" if now[1] and now[1] / now[0] >= ERR_MARK else ""
-					row.append(f"{d:.2f}×" + flag + (f" {NOISE}" if abs(d - 1.0) < 0.10 else ""))
+					row.append(ratio_mark(now, bl))
+				print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(row)} |")
 		if any(b.split(".")[-1] in loop_cells for b, _ in cells):
 			print()
 			print("#### per element (score / size)")
