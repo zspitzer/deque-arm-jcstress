@@ -125,6 +125,12 @@ case "$ARMS" in
 esac
 for i in $(seq 1 "$REPEAT"); do
 	echo "=== iteration $i" | tee -a jcstress.txt
+	# jcstress writes its binary archive next to the JVM - i.e. in CWD - and `-r` only moves the report.
+	# That archive is the only thing re-parseable later (`-p <file>`), so it belongs beside the report
+	# it describes rather than piling up in the repo root, which gitignores it and so quietly loses it.
+	# Move only what this iteration produced: a bare glob sweeps archives left over from an earlier
+	# run into this one's directory, which would make a run's dir claim files it never generated.
+	marker=$(mktemp)
 	java -jar "$JAR" \
 		-v \
 		-t "$FILTER" \
@@ -132,6 +138,15 @@ for i in $(seq 1 "$REPEAT"); do
 		-jvmArgs "-XX:+UnlockDiagnosticVMOptions ${KNOBS}" \
 		-r "$RESULTS/$i" 2>&1 \
 		| grep -v -E '^\((ETA|Sampling|JVMs|CPUs|Results):' | tee -a jcstress.txt || rc=1
+	archives=()
+	while IFS= read -r f; do archives+=("$f"); done < <(
+		find . -maxdepth 1 -name 'jcstress-results-*.bin.gz' -newer "$marker"
+	)
+	rm -f "$marker"
+	if [ ${#archives[@]} -gt 0 ] && [ -d "$RESULTS/$i" ]; then
+		mv "${archives[@]}" "$RESULTS/$i/"
+		echo "archives: ${#archives[@]} -> $RESULTS/$i/" | tee -a jcstress.txt
+	fi
 done
 
 # Summarise into a SEPARATE file: grepping a file you are appending to in the same pipeline races.
