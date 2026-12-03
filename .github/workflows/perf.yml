@@ -53,7 +53,9 @@ jobs:
       # ci/gate.sh owns the cell filter, the sweep and the guard against a filter matching nothing. This step only
       # names the capture after the leg, so the compare job can label each column from the artifact path.
       - name: jmh
-        run: TAG=ci-${{ matrix.gate }} bash ci/gate.sh ${{ matrix.tier }} ${{ matrix.gate }}
+        # `tier` is a workflow input, not a matrix axis - `${{ matrix.tier }}` expands to nothing and gate.sh reads the
+        # gate name as the arm: "unknown arm 'scan'" on every leg.
+        run: TAG=ci-${{ matrix.gate }} bash ci/gate.sh ${{ inputs.tier }} ${{ matrix.gate }}
 
       - uses: actions/upload-artifact@v7
         if: always()
