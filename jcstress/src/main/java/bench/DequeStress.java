@@ -35,7 +35,6 @@ public final class DequeStress {
 	static int code(DequeArr a, int key) {
 		try {
 			Object v = a.get(key);
-			if (v == DequeArr.TOMBSTONE) return -2;
 			if (v == null) return -3;
 			return (Integer) v;
 		}
@@ -51,7 +50,7 @@ public final class DequeStress {
 	static int walk(DequeArr a) {
 		int[] acc = { 0 };
 		a.forEach(o -> {
-			if (o == DequeArr.TOMBSTONE || o == null) acc[0] = -1_000_000_000;
+			if (o == null) acc[0] = -1_000_000_000;
 			else acc[0] = acc[0] * 10 + (Integer) o + 1;
 		});
 		return acc[0];
@@ -341,7 +340,7 @@ public final class DequeStress {
 	static int copy(DequeArr a) {
 		int acc = 0;
 		for (Object o: a.toArray()) {
-			if (o == DequeArr.TOMBSTONE || o == null) return -1_000_000_000;
+			if (o == null) return -1_000_000_000;
 			acc = acc * 10 + (Integer) o + 1;
 		}
 		return acc;
