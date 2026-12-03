@@ -71,6 +71,21 @@ that does not name an arch, JDK and gate.
 
 The tier is part of the path, not the filename: a `gate` capture is not comparable to a `smoke` one.
 
+## CI
+
+`.github/workflows/perf.yml` and `.github/workflows/jcstress.yml` are the spec — read them, don't
+re-read this section. Four rules that are not obvious from the YAML and break silently if you edit
+either workflow:
+
+- Both workflows have a `warm` job and it must stay byte-for-byte identical to the other, including
+  the cache key. The key carries no os or JDK on purpose: one warm job, eight cold legs is the whole
+  point.
+- A leg is a *leg*, not a pass. `fail-fast: false` and `if: always()` mean a broken leg still ships
+  whatever data it produced, and `compare` renders it against them.
+- `tier` is a workflow input, not a matrix axis.
+- The matrix table is uploaded as an artifact as well as appended to the step summary, because the
+  summary dies with the run.
+
 ## Handing the rules to another testbed
 
 Sharing is by *copy and cite*, not by import — `ci/gate.sh` and `ci/jcstress.sh` were lifted from
