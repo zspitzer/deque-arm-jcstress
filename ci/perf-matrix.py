@@ -49,6 +49,13 @@ def rows(path: Path):
 		yield b, key, score, m.get("scoreError")
 
 
+def header(order: list[str]) -> str:
+	# One column list feeds both rows, so the separator can never drift from the header - it had an
+	# extra `---` when the delta columns were counted separately, which made the whole table render as text.
+	cols = ["cell", "params"] + order + [f"vs {order[0]}" for _ in order[1:]]
+	return "| " + " | ".join(cols) + " |\n| " + " | ".join("---" for _ in cols) + " |"
+
+
 def main(argv: list[str]) -> int:
 	ref = None
 	files = []
@@ -87,8 +94,11 @@ def main(argv: list[str]) -> int:
 
 	# one ratio column per leg against the ref, so a 4-leg matrix reads as "how does each leg differ from the reference"
 	# rather than as a single comparison of whichever leg happens to sort last
-	print(f"| cell | params | {' | '.join(order)} | {' | '.join(f'vs {order[0]}' for _ in order[1:])} |")
-	print(f"| --- | --- | {'--- | ' * len(order)} {'--- | ' * (len(order) - 1)} --- |")
+	print("## perf matrix")
+	print()
+	print(f"{len(order)} legs · ref `{order[0]}` · scores are **indicative**, not decision-grade: a GitHub runner moves 10-20% between runs, so read the deltas as direction, not as a threshold.")
+	print()
+	print(header(order))
 	for b, key in cells:
 		scores = [legs[leg].get((b, key), (None, None))[0] for leg in order]
 		base = scores[0]
@@ -115,8 +125,7 @@ def main(argv: list[str]) -> int:
 		print("of it. It is still blended with growth copies - a pre-sized append cell would separate allocation")
 		print("cost from reallocation, and that split is what a `DEFAULT_CAP` decision actually needs.")
 		print()
-		print(f"| cell | params | {' | '.join(order)} | {' | '.join(f'vs {order[0]}' for _ in order[1:])} |")
-		print(f"| --- | --- | {'--- | ' * len(order)} {'--- | ' * (len(order) - 1)} --- |")
+		print(header(order))
 		for b, key in cells:
 			if b.split(".")[-1] not in loop_cells:
 				continue
