@@ -8,11 +8,11 @@ that owns it rather than restating the rule.
 One renderer: `ci/perf-matrix.py`. Three helpers, and no formatting lives anywhere else in this repo
 — there is no awk here, and `ci/gate.sh` and `ci/jcstress.sh` print raw transcripts, not summaries.
 
-| helper | owns | where |
+| helper | owns | find it with |
 | --- | --- | --- |
-| `short(key)` | param display — `size=100000` → `size=100k` | `ci/perf-matrix.py:79` |
-| `score(value)` | ns score precision and `k`/`M` abbreviation | `ci/perf-matrix.py:90` |
-| `mark(value, base)` | the score cell, the ratio, and every marker | `ci/perf-matrix.py:109` |
+| `short(key)` | param display — `size=100000` → `size=100k` | `rg -n 'def short' ci/perf-matrix.py` |
+| `score(value)` | ns score precision and `k`/`M` abbreviation | `rg -n 'def score' ci/perf-matrix.py` |
+| `mark(value, base)` | the score cell, the ratio, and every marker | `rg -n 'def mark' ci/perf-matrix.py` |
 
 ### Precision
 
@@ -26,8 +26,8 @@ the row — the ratio between legs. Magnitude is a bad proxy for precision; see 
 
 ### Markers
 
-Defined once as `SOFT` / `NOISE` / `STRADDLE` at `ci/perf-matrix.py:71-77` (next to `ERR_MARK`), and printed
-in a `LEGEND` line at the top of every matrix so they are never unexplained.
+Defined once as `SOFT` / `NOISE` / `STRADDLE` in `ci/perf-matrix.py`, next to `ERR_MARK`, and printed in a
+`LEGEND` line at the top of every matrix so they are never unexplained.
 
 | marker | means |
 | --- | --- |
@@ -38,13 +38,13 @@ in a `LEGEND` line at the top of every matrix so they are never unexplained.
 These are three different uncertainties and must stay separate: `±` is JMH's confidence interval
 *within* a capture, `≈` is host drift *between* rounds, `≶` is the arithmetic on both.
 
-Stdout is forced to UTF-8 (`ci/perf-matrix.py:146`) because a Windows console defaults to cp1252 and
+Stdout is forced to UTF-8 (`sys.stdout.reconfigure`) because a Windows console defaults to cp1252 and
 raises `UnicodeEncodeError` on the markers instead of degrading.
 
 ### Error bars
 
-`scoreError` is read by `rows()` (`ci/perf-matrix.py:56`) and must be carried everywhere it is used:
-`adopt-baseline.sh` keeps it in the trimmed baseline (`ci/adopt-baseline.sh:80`), and `mark()` needs
+`scoreError` is read by `rows()` and must be carried everywhere it is used: `adopt-baseline.sh` keeps it
+in the trimmed baseline (the `"scoreError"` key), and `mark()` needs
 it on both sides of a ratio. A baseline adopted before that rule can print a ratio but can never
 print `≶`, so it is strictly weaker than one adopted after — re-adopt, don't hand-edit.
 
@@ -80,13 +80,14 @@ the same rules locally rather than reach for this file.
 
 The files that encode them here:
 
-- `ci/perf-matrix.py` — the only summary renderer in this repo. `short()` :79, `score()` :90,
-  `mark()` :109, marker constants + `ERR_MARK` :71-77, UTF-8 guard :146.
-- `ci/adopt-baseline.sh` :80-98 — what a baseline is allowed to contain (score *and* scoreError).
-- `ci/perf-matrix.py:56` — `rows()`, the contract every capture reader must honour.
+- `ci/perf-matrix.py` — the only summary renderer in this repo: `short()`, `score()`, `mark()`, and the
+  marker constants `SOFT` / `NOISE` / `STRADDLE` alongside `ERR_MARK`.
+- `ci/adopt-baseline.sh` — the trimmed record is keyed `"score"` and `"scoreError"`, and nothing else.
+- `rows()` in `ci/perf-matrix.py` — the contract every capture reader must honour.
 
-`keyvalue-holder-spike` has its own implementation and it does **not** match: `ci/matrix.awk:157`
-prints fixed `%.1f` with a trailing `*` when the error bar is ≥5%, and `ci/thresholds.awk` is where
-its straddle rule lives. Same intent as the table above, different output — `1330481.5*` against
-`1.330M`. If you are aligning the two, decide which is canonical first and change the other one, not
-both at once, or a round from each folder stops being readable side by side.
+`keyvalue-holder-spike` has its own implementation and it does **not** match: `ci/matrix.awk` formats
+with fixed `%.1f` and a trailing `*` when the error bar is ≥5% (`rg -n '"%.1f"' ci/matrix.awk`), and
+`ci/thresholds.awk` is where its straddle rule lives. Same intent as the table above, different
+output — `1330481.5*` against `1.330M`. If you are aligning the two, decide which is canonical first
+and change the other one, not both at once, or a round from each folder stops being readable side by
+side.
