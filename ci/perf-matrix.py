@@ -49,6 +49,17 @@ def rows(path: Path):
 		yield b, key, score, m.get("scoreError")
 
 
+def short(key: str) -> str:
+	"""Display form of a params key. size=100000 dominates the column, and 100k reads as a shape"""
+	parts = []
+	for kv in key.split(","):
+		k, _, v = kv.partition("=")
+		if v.isdigit() and int(v) >= 1000 and int(v) % 1000 == 0:
+			v = f"{int(v) // 1000}k"
+		parts.append(f"{k}={v}")
+	return ",".join(parts)
+
+
 def mark(value: float | None, base: float | None, fmt: str) -> str:
 	"""A score cell, with the ratio against the ref folded into it rather than in a column of its own"""
 	if value is None:
@@ -64,7 +75,7 @@ def header(order: list[str]) -> str:
 	# One column list feeds both rows, so the separator can never drift from the header - it had an
 	# extra `---` when the delta columns were counted separately, which made the whole table render as text.
 	cols = ["cell", "params"] + order
-	return "| " + " | ".join(cols) + " |\n| " + " | ".join("---" for _ in cols) + " |"
+	return "| " + " | ".join(cols) + " |\n| " + " | ".join(["---", "---"] + ["---:" for _ in cols[2:]]) + " |"
 
 
 def main(argv: list[str]) -> int:
@@ -96,52 +107,65 @@ def main(argv: list[str]) -> int:
 		print("no primary metrics found in any capture", file=sys.stderr)
 		return 1
 
-	order = sorted(legs)
-	if ref and ref in order:
-		order.remove(ref)
-		order.insert(0, ref)
-
-	cells = sorted({k for per in legs.values() for k in per})
-
-	# The first leg is the ref. Every other cell carries its own ratio inside the score, so a 4-leg matrix has
-	# four columns and each one reads as "this leg, and how far it is from the ref" - separate `vs <ref>` columns
-	# all looked identical, which made the ratios impossible to attribute
-	print("## perf matrix")
-	print()
-	print(f"{len(order)} legs · ref `{order[0]}` · scores are **indicative**, not decision-grade: a GitHub runner moves 10-20% between runs, so read the deltas as direction, not as a threshold.")
-	print()
-	print(header(order))
-	for b, key in cells:
-		scores = [legs[leg].get((b, key), (None, None))[0] for leg in order]
-		base = scores[0]
-		cells_txt = [mark(s, None if i == 0 else base, ".1f") for i, s in enumerate(scores)]
-		print(f"| `{b.split('.')[-1]}` | `{key}` | {' | '.join(cells_txt)} |")
-
+	# One table per gate. Each leg runs a single gate, so one grid across all eight legs put n/a in
+	# every other column of a row and, worse, made the ref the first leg in alphabetical order - which
+	# for a scan row is a build leg that never measured it, so base was None and no ratios were printed
+	# at all. A leg is `arch/jdk/gate`; the gate names the table, so the column labels drop it.
+	gates = sorted({leg.split("/")[-1] for leg in legs})
 	# Cells whose score is one invocation of a loop over `size` elements, so the raw column is a blended total.
 	# Listed explicitly rather than guessed from the method name: `ReadBench.indexedLoop` is also a loop but its
 	# score is already meaningful as-is, and dividing it would invent a number nobody asked for.
 	loop_cells = {"appendLoop"}
-	if any(b.split(".")[-1] in loop_cells for b, _ in cells):
+
+	print("## perf matrix")
+	print()
+	print(f"{len(legs)} legs across {len(gates)} gate{'s' if len(gates) > 1 else ''}. Scores are **indicative**, not "
+		"decision-grade: a GitHub runner moves 10-20% between runs, so read the ratios as direction, not as a threshold.")
+
+	for gate in gates:
+		group = sorted(leg for leg in legs if leg.split("/")[-1] == gate)
+		# -ref may name a leg with its gate or without it, so `arm64/jdk25` anchors every gate's table
+		# to the same host - which is the only comparison worth reading across two tables
+		r = next((l for l in group if l == ref or l.rsplit("/", 1)[0] == ref), None)
+		if r:
+			group.remove(r)
+			group.insert(0, r)
+		cells = sorted({k for leg in group for k in legs[leg]})
+		names = [l.rsplit("/", 1)[0] for l in group]
+
 		print()
-		print("### Per element (score / size)")
+		print(f"### {gate}")
 		print()
-		print("`BuildBench.appendLoop` scores the whole build, so this is the only way to read a per-append cost out")
-		print("of it. It is still blended with growth copies - a pre-sized append cell would separate allocation")
-		print("cost from reallocation, and that split is what a `DEFAULT_CAP` decision actually needs.")
+		print(f"{len(group)} legs · ref `{group[0]}`")
 		print()
-		print(header(order))
+		print(header(names))
 		for b, key in cells:
-			if b.split(".")[-1] not in loop_cells:
-				continue
-			n = int(key.split("size=")[1].split(",")[0]) if "size=" in key else 0
-			if not n:
-				continue
-			per = []
-			for s in [legs[leg].get((b, key), (None, None))[0] for leg in order]:
-				per.append(None if s is None else s / n)
-			base = per[0]
-			cells_txt = [mark(v, None if i == 0 else base, ".2f") for i, v in enumerate(per)]
-			print(f"| `{b.split('.')[-1]}` | `{key}` | {' | '.join(cells_txt)} |")
+			scores = [legs[leg].get((b, key), (None, None))[0] for leg in group]
+			base = scores[0]
+			cells_txt = [mark(s, None if i == 0 else base, ".1f") for i, s in enumerate(scores)]
+			print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(cells_txt)} |")
+
+		if any(b.split(".")[-1] in loop_cells for b, _ in cells):
+			print()
+			print("#### per element (score / size)")
+			print()
+			print("`BuildBench.appendLoop` scores the whole build, so this is the only way to read a per-append cost out")
+			print("of it. It is still blended with growth copies - a pre-sized append cell would separate allocation")
+			print("cost from reallocation, and that split is what a `DEFAULT_CAP` decision actually needs.")
+			print()
+			print(header(names))
+			for b, key in cells:
+				if b.split(".")[-1] not in loop_cells:
+					continue
+				n = int(key.split("size=")[1].split(",")[0]) if "size=" in key else 0
+				if not n:
+					continue
+				per = []
+				for s in [legs[leg].get((b, key), (None, None))[0] for leg in group]:
+					per.append(None if s is None else s / n)
+				base = per[0]
+				cells_txt = [mark(v, None if i == 0 else base, ".2f") for i, v in enumerate(per)]
+				print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(cells_txt)} |")
 
 	return 0
 
