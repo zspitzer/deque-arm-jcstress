@@ -79,16 +79,18 @@ PY
 echo "== vectorization A/B =="
 # Same cells, same sweep, same fork/iteration counts - only UseSuperWord differs. Read the ratio, not
 # the absolutes: smoke is direction-only, and both arms run in the same round so they drift together.
-OUT="$DIR" JMH_FLAGS="-XX:+UnlockDiagnosticVMOptions"                         bash ci/gate.sh smoke "$GATE" 2>&1 | tail -1
-OUT="$DIR" JMH_FLAGS="-XX:+UnlockDiagnosticVMOptions -XX:-UseSuperWord"       bash ci/gate.sh smoke "$GATE" 2>&1 | tail -1
-
-# perf-matrix.py groups a table by gate (the dir name) and labels columns by leg (dir) plus the
-# capture-name variant, so both arms have to sit in ONE directory named to carry the gate.
+# gate.sh names its capture from TAG, so TAG has to name the arm - otherwise both arms write
+# `<gate>-smoke.json` and the second overwrites the first.
 CMP="$DIR/probe-$GATE"
 rm -rf "$CMP"
 mkdir -p "$CMP"
-mv "$DIR/${GATE}-sw-on.json"  "$CMP/${GATE}-sw-on.json"
-mv "$DIR/${GATE}-sw-off.json" "$CMP/${GATE}-sw-off.json"
+
+for arm in on off; do
+	flags="-XX:+UnlockDiagnosticVMOptions"
+	[ "$arm" = off ] && flags="$flags -XX:-UseSuperWord"
+	TAG="$GATE-sw-$arm" OUT="$DIR" JMH_FLAGS="$flags" bash ci/gate.sh smoke "$GATE" 2>&1 | tail -1
+	mv "$DIR/$GATE-sw-$arm.json" "$CMP/$GATE-sw-$arm.json"
+done
 
 # -ref takes a leg *label*, not a path: arch is whatever this probe ran on, and the gate is the dir
 # name, so the ref is the sw-on leg spelled the way perf-matrix.py would name it.
