@@ -70,3 +70,23 @@ so a baseline stays diffable). Refuses to overwrite without `OVERWRITE=1` and sk
 that does not name an arch, JDK and gate.
 
 The tier is part of the path, not the filename: a `gate` capture is not comparable to a `smoke` one.
+
+## Handing the rules to another testbed
+
+Sharing is by *copy and cite*, not by import — `ci/gate.sh` and `ci/jcstress.sh` were lifted from
+`keyvalue-holder-spike` that way, and a shared module would couple one repo's `ci/` to another's and
+break the thing that makes those scripts portable. So a session on another testbed should implement
+the same rules locally rather than reach for this file.
+
+The files that encode them here:
+
+- `ci/perf-matrix.py` — the only summary renderer in this repo. `short()` :79, `score()` :90,
+  `mark()` :109, marker constants + `ERR_MARK` :71-77, UTF-8 guard :146.
+- `ci/adopt-baseline.sh` :80-98 — what a baseline is allowed to contain (score *and* scoreError).
+- `ci/perf-matrix.py:56` — `rows()`, the contract every capture reader must honour.
+
+`keyvalue-holder-spike` has its own implementation and it does **not** match: `ci/matrix.awk:157`
+prints fixed `%.1f` with a trailing `*` when the error bar is ≥5%, and `ci/thresholds.awk` is where
+its straddle rule lives. Same intent as the table above, different output — `1330481.5*` against
+`1.330M`. If you are aligning the two, decide which is canonical first and change the other one, not
+both at once, or a round from each folder stops being readable side by side.
