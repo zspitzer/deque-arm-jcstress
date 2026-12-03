@@ -1,0 +1,398 @@
+[
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 1.8592036379644261,
+   "scoreError": 0.01720228658279405
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 1.846780644736698,
+   "scoreError": 0.006724309270913719
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1.8407034662894544,
+   "scoreError": 0.01132754338163022
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 30.92903005402468,
+   "scoreError": 0.4910416594078304
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 31.08430826149599,
+   "scoreError": 0.4499940418376119
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 30.91853316450197,
+   "scoreError": 0.2632621447554522
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 4.231817166284956,
+   "scoreError": 0.001535883382399396
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 4.279722222907643,
+   "scoreError": 0.0017759549130416893
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 4.241133156866597,
+   "scoreError": 0.002031536987341028
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 2.9145412868425162,
+   "scoreError": 0.001500987777352518
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2.9177188834205547,
+   "scoreError": 0.0015832171297575418
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.get",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 2.924816519057266,
+   "scoreError": 0.0026429274883825464
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 9.059574792861685,
+   "scoreError": 0.013594601793766866
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 527.4532024566753,
+   "scoreError": 0.3029191840061169
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 57026.81347233932,
+   "scoreError": 557.9171366540925
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 465.9761751026381,
+   "scoreError": 0.19907665747959702
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 46550.54867254579,
+   "scoreError": 2112.0254373760213
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 4531755.433504385,
+   "scoreError": 102211.62294070901
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 59.44090453708483,
+   "scoreError": 0.009007043055511822
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 5669.137132824995,
+   "scoreError": 0.9914013203317728
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 573737.5260716062,
+   "scoreError": 182.43693055817835
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 29.823418762827185,
+   "scoreError": 0.010830376908347766
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2815.4310391287513,
+   "scoreError": 4.567485721386067
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.indexedLoop",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 285923.22259455756,
+   "scoreError": 509.80541769047636
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 9.782073523836333,
+   "scoreError": 0.015511849598525293
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 581.784161374769,
+   "scoreError": 0.5448236230430077
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 64634.28019288459,
+   "scoreError": 625.8713459001469
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 475.7377310768117,
+   "scoreError": 6.738512267381822
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 45735.17663914445,
+   "scoreError": 797.4978101931763
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 4575497.132732679,
+   "scoreError": 78777.93746919227
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 20.494251062670433,
+   "scoreError": 0.04585252815686649
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 692.7301872488532,
+   "scoreError": 1.1957647751919764
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 63882.03065102984,
+   "scoreError": 960.7962320241704
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 26.098592868775643,
+   "scoreError": 0.07231092346747739
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2352.722878802096,
+   "scoreError": 3.3770014597285054
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 237651.86597870025,
+   "scoreError": 176.78102516174067
+  }
+ }
+]

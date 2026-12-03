@@ -77,8 +77,11 @@ for d in "$SRC"/*/; do
 		skipped=$((skipped + 1))
 		continue
 	fi
-	# Keep only what ci/perf-matrix.py reads: benchmark, params and score. The full JMH JSON carries the gc
-	# profile and every secondary metric, which is 172K per leg; a committed baseline should be diffable.
+	# Keep only what ci/perf-matrix.py reads: benchmark, params, score and the error bar. The full JMH JSON
+	# carries the gc profile and every secondary metric, which is 172K per leg; a committed baseline has to
+	# stay diffable. scoreError is the one secondary metric that is not optional - without it a baseline
+	# cannot tell a round whether its ratio straddles 1.0, and perf-matrix.py can only ever print a bare ratio
+	# against it. So a baseline adopted before this discipline is weaker than one adopted after.
 	python - "$src_file" "$dst" <<'PY' || { rm -f "$dst"; echo "skip: '$name' did not trim to JSON" >&2; continue; }
 import json, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -86,7 +89,10 @@ recs = json.loads(open(src, encoding="utf-8").read())
 keep = [{
 	"benchmark": r.get("benchmarkName") or r.get("benchmark"),
 	"params": r.get("params") or {},
-	"primaryMetric": {"score": (r.get("primaryMetric") or {}).get("score")},
+	"primaryMetric": {
+		"score": (r.get("primaryMetric") or {}).get("score"),
+		"scoreError": (r.get("primaryMetric") or {}).get("scoreError"),
+	},
 } for r in recs if (r.get("primaryMetric") or {}).get("score") is not None]
 json.dump(keep, open(dst, "w", encoding="utf-8"), indent=1)
 PY

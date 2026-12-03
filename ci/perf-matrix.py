@@ -66,6 +66,16 @@ def rows(path: Path):
 		yield b, key, score, m.get("scoreError")
 
 
+# A score whose own error bar is this fraction of its value gets a marker, per the followups spec's
+# measurement protocol: a soft measurement should not look as precise as a hard one.
+ERR_MARK = 0.05
+# The three markers, and the legend that explains them. Words take up more room than the number the
+# cell is actually reporting, so they are symbols defined once here and stated once in the header.
+SOFT = "\u00b1"        # JMH's own error bar is >= ERR_MARK of the score
+NOISE = "\u2248"       # the move is smaller than a runner's round-to-round spread
+STRADDLE = "\u226e"     # the propagated confidence interval crosses 1.0
+LEGEND = "Markers: `±N%` JMH error bar above N% of the score · `≈` ratio inside the runner's ~10% noise band · `≶` propagated error straddles 1.0, so the direction is unknown."
+
 def short(key: str) -> str:
 	"""Display form of a params key. size=100000 dominates the column, and 100k reads as a shape"""
 	parts = []
@@ -77,15 +87,50 @@ def short(key: str) -> str:
 	return ",".join(parts)
 
 
-def mark(value: float | None, base: float | None, fmt: str) -> str:
-	"""A score cell, with the ratio against the ref folded into it rather than in a column of its own"""
+def score(value: float) -> str:
+	"""A ns score, to three significant figures - decimals only carry information while they are holding one. A
+	GitHub runner moves 10-20% between runs, so a digit below about one tenth of the value is decoration, not
+	data: 1,330,481.5 and 1.33M say the same thing, and only the second one fits in a column. Small cells keep
+	their decimals, which is the whole reason it is significant figures rather than fixed precision - items 1
+	and 2 of the followups spec are 1-10 ns changes, and 2.90 has to stay 2.90."""
+	if value >= 1_000_000:
+		# Three decimals at the M end, not the sig-fig rule: at 1.3M ns, "1.33M" and "1.31M" both round away the
+		# part that distinguishes the arm64 and x86 legs of the same cell, and the whole-build cells are exactly
+		# where that difference is worth reading without mentally multiplying the suffix back out.
+		return f"{value / 1_000_000:.3f}M"
+	if value >= 1000:
+		scaled, suffix = value / 1000, "k"
+	else:
+		scaled, suffix = value, ""
+	digits = len(str(int(abs(scaled))))
+	return f"{scaled:.{max(0, 3 - digits)}f}{suffix}"
+
+
+def mark(value: tuple[float | None, float | None] | None, base: tuple[float | None, float | None] | None) -> str:
+	"""A score cell, with the ratio against the ref folded into it rather than in a column of its own.
+	The `err` is JMH's own error bar, which is a different thing from the runner's round-to-round
+	drift and therefore gets a different marker: `±N%` means the measurement itself is soft, `≈`
+	means the move is smaller than the host's spread, `≶` means the two cells' error bars together
+	cannot tell you which way it went."""
 	if value is None:
 		return "n/a"
+	s, e = value
+	cell = score(s)
+	if e and s and e / s >= ERR_MARK:
+		cell += f" {SOFT}{100 * e / s:.0f}%"
 	if not base:
-		return f"{value:{fmt}}"
-	d = value / base
+		return cell
+	b, be = base
+	d = s / b
+	# Propagate both error bars, so a ratio only reads as a finding when neither cell's own
+	# confidence interval crosses 1.0. This is a floor on the uncertainty, not a bound: the two
+	# cells being compared usually come from different captures, and the runner's drift is not
+	# in JMH's error term - that is what the NOISE marker is for.
+	rel = ((e / s) ** 2 + (be / b) ** 2) ** 0.5 if (e and be) else None
+	if rel is not None and d * (1 - rel) <= 1.0 <= d * (1 + rel):
+		return f"{cell} ({d:.2f}× {STRADDLE})"
 	# a ratio inside the runner's own noise band is reported as such rather than read as a finding
-	return f"{value:{fmt}} ({d:.2f}×)" + (" *noise*" if abs(d - 1.0) < 0.10 else "")
+	return f"{cell} ({d:.2f}×)" + (f" {NOISE}" if abs(d - 1.0) < 0.10 else "")
 
 
 def header(order: list[str]) -> str:
@@ -96,6 +141,10 @@ def header(order: list[str]) -> str:
 
 
 def main(argv: list[str]) -> int:
+	# The markers are non-ASCII, and a Windows console defaults to cp1252, which raises UnicodeEncodeError
+	# on them rather than degrading to a question mark. GitHub runners are UTF-8; this is for local runs.
+	if hasattr(sys.stdout, "reconfigure"):
+		sys.stdout.reconfigure(encoding="utf-8")
 	ref = None
 	base_dir = None
 	tag = None
@@ -160,6 +209,7 @@ def main(argv: list[str]) -> int:
 	print()
 	print(f"{len(legs)} legs across {len(gates)} gate{'s' if len(gates) > 1 else ''}. Scores are **indicative**, not "
 		"decision-grade: a GitHub runner moves 10-20% between runs, so read the ratios as direction, not as a threshold.")
+	print(LEGEND)
 	if bases:
 		print(f"Baselines: {base_dir} ({len(bases)} legs) - the `vs baseline` table below compares each leg with")
 		print("its own committed capture, which is the only comparison that cancels a host's systematic error.")
@@ -184,9 +234,10 @@ def main(argv: list[str]) -> int:
 		print()
 		print(header(names))
 		for b, key in cells:
-			scores = [legs[leg].get((b, key), (None, None))[0] for leg in group]
-			base = scores[0]
-			cells_txt = [mark(s, None if i == 0 else base, ".1f") for i, s in enumerate(scores)]
+			# The whole (score, error) tuple travels into mark(), not just the score - the error bar is
+			# what decides whether a ratio is a finding or a straddle.
+			cells_txt = [mark(legs[leg].get((b, key)), None if i == 0 else legs[group[0]].get((b, key)))
+				for i, leg in enumerate(group)]
 			print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(cells_txt)} |")
 
 		if bases:
@@ -200,14 +251,14 @@ def main(argv: list[str]) -> int:
 			for b, key in cells:
 				row = []
 				for leg in group:
-					s = legs[leg].get((b, key), (None, None))[0]
+					now = legs[leg].get((b, key))
 					bl = bases.get(leg, {}).get((b, key))
-					if s is None or bl is None or not bl[0]:
+					if now is None or now[0] is None or bl is None or not bl[0]:
 						row.append("-")
 						continue
-					d = s / bl[0]
-					row.append(f"{d:.2f}×" + (" *noise*" if abs(d - 1.0) < 0.10 else ""))
-				print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(row)} |")
+					d = now[0] / bl[0]
+					flag = f" {SOFT}{100 * now[1] / now[0]:.0f}%" if now[1] and now[1] / now[0] >= ERR_MARK else ""
+					row.append(f"{d:.2f}×" + flag + (f" {NOISE}" if abs(d - 1.0) < 0.10 else ""))
 		if any(b.split(".")[-1] in loop_cells for b, _ in cells):
 			print()
 			print("#### per element (score / size)")
@@ -225,10 +276,15 @@ def main(argv: list[str]) -> int:
 				if not n:
 					continue
 				per = []
-				for s in [legs[leg].get((b, key), (None, None))[0] for leg in group]:
-					per.append(None if s is None else s / n)
+				for pair in [legs[leg].get((b, key)) for leg in group]:
+					if pair is None or pair[0] is None:
+						per.append(None)
+						continue
+					# Dividing both score and error by n leaves the relative error alone, so a per-element
+					# cell can still say whether it is soft or whether its ratio straddles.
+					per.append((pair[0] / n, pair[1] / n if pair[1] is not None else None))
 				base = per[0]
-				cells_txt = [mark(v, None if i == 0 else base, ".2f") for i, v in enumerate(per)]
+				cells_txt = [mark(v, None if i == 0 else base) for i, v in enumerate(per)]
 				print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(cells_txt)} |")
 
 	return 0

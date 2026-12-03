@@ -1,0 +1,72 @@
+# Conventions
+
+Repo-local. Everything here is decided once, in one place, and the code points at the file and line
+that owns it rather than restating the rule.
+
+## Number display
+
+One renderer: `ci/perf-matrix.py`. Three helpers, and no formatting lives anywhere else in this repo
+— there is no awk here, and `ci/gate.sh` and `ci/jcstress.sh` print raw transcripts, not summaries.
+
+| helper | owns | where |
+| --- | --- | --- |
+| `short(key)` | param display — `size=100000` → `size=100k` | `ci/perf-matrix.py:79` |
+| `score(value)` | ns score precision and `k`/`M` abbreviation | `ci/perf-matrix.py:90` |
+| `mark(value, base)` | the score cell, the ratio, and every marker | `ci/perf-matrix.py:109` |
+
+### Precision
+
+Three significant figures, because a digit only carries information while it is holding one, and a
+GitHub runner moves 10-20% between rounds. Below 1M this gives `2.90`, `22.3`, `206k`.
+
+The exception is deliberate: at the `M` end the rule becomes fixed three decimals, not sig-figs, so
+`1.330M` and `1.310M` stay distinguishable. The whole-build cells are exactly where the arm64/x86 gap
+is worth reading, and sig-figs would round both to `1.33M` and throw away the only reliable part of
+the row — the ratio between legs. Magnitude is a bad proxy for precision; see `#error-bars` below.
+
+### Markers
+
+Defined once as `SOFT` / `NOISE` / `STRADDLE` at `ci/perf-matrix.py:71-77` (next to `ERR_MARK`), and printed
+in a `LEGEND` line at the top of every matrix so they are never unexplained.
+
+| marker | means |
+| --- | --- |
+| `±N%` | JMH's own error bar is ≥ `ERR_MARK` (5%) of the score — the measurement itself is soft |
+| `≈` | the ratio is inside the runner's ~10% round-to-round noise band |
+| `≶` | the two error bars propagated in quadrature straddle 1.0, so the direction is unknown |
+
+These are three different uncertainties and must stay separate: `±` is JMH's confidence interval
+*within* a capture, `≈` is host drift *between* rounds, `≶` is the arithmetic on both.
+
+Stdout is forced to UTF-8 (`ci/perf-matrix.py:146`) because a Windows console defaults to cp1252 and
+raises `UnicodeEncodeError` on the markers instead of degrading.
+
+### Error bars
+
+`scoreError` is read by `rows()` (`ci/perf-matrix.py:56`) and must be carried everywhere it is used:
+`adopt-baseline.sh` keeps it in the trimmed baseline (`ci/adopt-baseline.sh:80`), and `mark()` needs
+it on both sides of a ratio. A baseline adopted before that rule can print a ratio but can never
+print `≶`, so it is strictly weaker than one adopted after — re-adopt, don't hand-edit.
+
+Measured on round `47091250258`, gate tier: 287 of 432 cells have an error bar under 1%, and the
+worst are the whole-build cells — `appendLoop` at `n=100000` is 3.66M ±1.33M (36%). So the biggest
+numbers in the table are the least trustworthy ones, which is the reason the marker exists.
+
+## Where run artifacts go
+
+| artifact | where | why |
+| --- | --- | --- |
+| JMH captures | `test-output/analysis/<TAG>.txt` and `.json`, named by `ci/gate.sh`'s `TAG` | gitignored; the round's identity is the run *title*, not the filename |
+| perf baselines | committed `baselines/<tier>/<arch>-<jdk>-<gate>.json` | a runner is ephemeral and `actions/cache` has no retention guarantee; a cache miss would show up as a table full of `-` |
+| jcstress report | `-r "$RESULTS/<i>"`, i.e. `results/` in CI | set by `ci/jcstress.sh` |
+| jcstress `.bin.gz` archive | moved into `$RESULTS/<i>` after the run | jcstress writes it into its own CWD and `-r` does not move it; only what *this* iteration produced is moved, via a `mktemp` marker |
+| `jcstress.txt` / `summary.txt` | CWD, deliberately | asserted on in place; a committed transcript is a stale claim about a run nobody can reproduce |
+
+## Baseline adoption
+
+`ci/adopt-baseline.sh <dir> <smoke|gate> [gate ...]` — copies a round's downloaded artifacts into
+`baselines/<tier>/`, trimming to benchmark, params, score and scoreError (172K → a few KB per leg,
+so a baseline stays diffable). Refuses to overwrite without `OVERWRITE=1` and skips any directory
+that does not name an arch, JDK and gate.
+
+The tier is part of the path, not the filename: a `gate` capture is not comparable to a `smoke` one.
