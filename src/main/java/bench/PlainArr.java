@@ -2,6 +2,7 @@ package bench;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -66,7 +67,7 @@ final class PlainArr implements Arr {
 
 	@Override
 	public int indexOf(Object value) {
-		return list.indexOf(value) + 1;
+		return list.indexOf(value);
 	}
 
 	@Override
@@ -78,4 +79,33 @@ final class PlainArr implements Arr {
 	public Object[] toArray() {
 		return list.toArray();
 	}
+
+	@Override
+	public boolean addAll(int index, java.util.Collection<Object> c) {
+		return list.addAll(index, c);
+	}
+
+	// ArrayList's live fail-fast view, the shape ArrayImpl no longer returns
+	@Override
+	public List<Object> subList(int fromIndex, int toIndex) {
+		return list.subList(fromIndex, toIndex);
+	}
+
+	// List.add( index, value ), 1-based like CFML: key size + 1 appends, anything outside 1 .. size + 1 throws
+	@Override
+	public void insert(int key, Object value) {
+		int n = list.size();
+		if (key < 1 || key > n + 1) throw Arr.outOfRange(key, n);
+		list.add(key - 1, value);
+	}
+
+	// setE: replace the element at a 1-based key and return the value stored
+	@Override
+	public Object set(int key, Object value) {
+		int n = list.size();
+		if (key < 1 || key > n) throw Arr.outOfRange(key, n);
+		list.set(key - 1, value);
+		return value;
+	}
+
 }

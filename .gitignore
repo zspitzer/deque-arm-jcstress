@@ -1,5 +1,12 @@
 target/
+build/
+jcstress/target/
+jcstress/build/
+*.class
+*.jar
+dependency-reduced-pom.xml
+build-check.txt
+test-output/
 results/
 jcstress-results-*
 *.bin.gz
-test-output/

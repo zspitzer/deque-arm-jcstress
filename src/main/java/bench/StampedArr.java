@@ -1,9 +1,12 @@
 package bench;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.locks.StampedLock;
 import java.util.function.Consumer;
+
 
 /**
  * The rejected optimistic-read option: {@code StampedLock} over our own {@code Object[]} + {@code size}. Point reads
@@ -156,9 +159,9 @@ final class StampedArr implements Arr {
 		long stamp = sl.readLock();
 		try {
 			for (int i = 0; i < size; i++) {
-				if (value.equals(data[i])) return i + 1;
+				if (value.equals(data[i])) return i;
 			}
-			return 0;
+			return -1;
 		}
 		finally {
 			sl.unlockRead(stamp);
@@ -184,6 +187,75 @@ final class StampedArr implements Arr {
 		}
 		finally {
 			sl.unlockWrite(stamp);
+		}
+	}
+
+
+	// setE: replace the element at a 1-based key and return the value stored
+	@Override
+	public Object set(int key, Object value) {
+		long stamp = sl.writeLock();
+		try {
+			if (key < 1 || key > size) throw Arr.outOfRange(key, size);
+			data[key - 1] = value;
+			return value;
+		}
+		finally {
+			sl.unlockWrite(stamp);
+		}
+	}
+
+	@Override
+	public void insert(int key, Object value) {
+		long stamp = sl.writeLock();
+		try {
+			int n = size;
+			if (key < 1 || key > n + 1) throw Arr.outOfRange(key, n);
+			ensureCapacity();
+			System.arraycopy(data, key - 1, data, key, n - (key - 1));
+			data[key - 1] = value;
+			size = n + 1;
+		}
+		finally {
+			sl.unlockWrite(stamp);
+		}
+	}
+
+	// one writer lock for the whole block, one tail shift (or one grow), as ArrayImpl's addAll since the 6811 review
+	@Override
+	public boolean addAll(int index, java.util.Collection<Object> c) {
+		Object[] a = c.toArray();
+		if (a.length == 0) return false;
+		long stamp = sl.writeLock();
+		try {
+			int n = size;
+			if (index < 0 || index > n) throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + n);
+			int need = n + a.length;
+			if (need > data.length) data = Arrays.copyOf(data, Math.max(need, n + (n >> 1)));
+			System.arraycopy(data, index, data, index + a.length, n - index);
+			System.arraycopy(a, 0, data, index, a.length);
+			size = need;
+		}
+		finally {
+			sl.unlockWrite(stamp);
+		}
+		return true;
+	}
+
+	// a copy, matching ArrayImpl; plain and synclist return a live view, which is what the test distinguishes
+	@Override
+	public List<Object> subList(int fromIndex, int toIndex) {
+		long stamp = sl.readLock();
+		try {
+			int n = size;
+			if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex = " + fromIndex);
+			if (toIndex > n) throw new IndexOutOfBoundsException("toIndex = " + toIndex);
+			if (fromIndex > toIndex)
+				throw new IllegalArgumentException("fromIndex(" + fromIndex + ") > toIndex(" + toIndex + ")");
+			return new ArrayList<>(Arrays.asList(Arrays.copyOfRange(data, fromIndex, toIndex)));
+		}
+		finally {
+			sl.unlockRead(stamp);
 		}
 	}
 }

@@ -32,15 +32,18 @@ public final class Verify {
 
 	public static void main(String[] args) throws Exception {
 		System.out.println(Runtime.version() + ", " + Runtime.getRuntime().availableProcessors() + " cpus");
-		int fails = equivalence();
+		int fails = equivalence() + compat();
 		for (String impl: SYNCED) {
 			boolean gated = !impl.equals("synclist");
 			int f = parallelAppend(impl) + queue(impl) + readRace(impl) + middleRace(impl);
 			if (gated) fails += f;
+			System.out.println(f == 0 ? impl + " concurrent: ok" : impl + " concurrent: BAD " + f);
 		}
 		System.out.println(fails == 0 ? "PASS" : "FAIL " + fails);
 		System.exit(fails == 0 ? 0 : 1);
 	}
+
+
 
 	// ---- 1. single-thread equivalence ----
 
@@ -154,6 +157,151 @@ public final class Verify {
 		System.out.println("equivalence: " + ops + " ops x " + (ALL.length - 1) + " impls, mismatches=" + mismatches);
 		return mismatches;
 	}
+
+	// ---- 1b. the review compat fixes ----
+
+	private static int compat() {
+		int fails = 0;
+		for (String impl: ALL) {
+			fails += check(impl, "deleteAt(0) throws", a -> {
+				try {
+					a.deleteAt(0);
+					return "no throw, size=" + a.size();
+				}
+				catch (IndexOutOfBoundsException e) {
+					return a.size() == 3 ? "threw, size 3" : "threw, size=" + a.size();
+				}
+				catch (RuntimeException e) {
+					return "EX:" + e.getClass().getSimpleName();
+				}
+			});
+			fails += check(impl, "deleteAt(size + 1) throws", a -> {
+				try {
+					a.deleteAt(4);
+					return "no throw, size=" + a.size();
+				}
+				catch (IndexOutOfBoundsException e) {
+					return a.size() == 3 ? "threw, size 3" : "threw, size=" + a.size();
+				}
+				catch (RuntimeException e) {
+					return "EX:" + e.getClass().getSimpleName();
+				}
+			});
+			fails += check(impl, "insert head == prepend", a -> {
+				a.insert(1, "x");
+				return String.valueOf(a.first());
+			});
+			// the review call: ArrayImpl returns an independent copy; plain and synclist still hand back ArrayList's live
+			// fail-fast view, so plain is the wrong oracle here and this asserts the property directly instead of diffing
+			fails += checkSelf(impl, "subList is an independent copy", arr -> {
+				List<Object> sub = arr.subList(1, 3);
+				arr.deleteAt(2);
+				boolean independent;
+				try {
+					independent = sub.size() == 2 && sub.get(0).equals("b") && sub.get(1).equals("c");
+				}
+				catch (RuntimeException e) {
+					// the live view threw ConcurrentModificationException or the underlying shift changed it
+					independent = false;
+				}
+				return impl.equals("plain") || impl.equals("synclist") ? !independent : independent;
+			});
+			fails += check(impl, "addAll( empty ) returns false", a -> {
+				boolean changed = a.addAll(2, List.of());
+				return changed + "," + contents(a);
+			});
+			fails += check(impl, "addAll( size ) appends", a -> {
+				boolean changed = a.addAll(a.size(), List.of("z", "y"));
+				return changed + "," + contents(a);
+			});
+			fails += check(impl, "addAll( head )", a -> {
+				boolean changed = a.addAll(0, List.of("z", "y"));
+				return changed + "," + contents(a);
+			});
+			fails += check(impl, "addAll( middle )", a -> {
+				boolean changed = a.addAll(2, List.of("z", "y"));
+				return changed + "," + contents(a);
+			});
+			// the review's index guard: 0-based, reject outside 0..size. The batch version ran unbounded before
+			fails += check(impl, "addAll( -1 ) throws", a -> {
+				try {
+					a.addAll(-1, List.of("z"));
+					return "no throw, size=" + a.size();
+				}
+				catch (IndexOutOfBoundsException e) {
+					return a.size() == 3 ? "threw, size 3" : "threw, size=" + a.size();
+				}
+				catch (RuntimeException e) {
+					return "EX:" + e.getClass().getSimpleName();
+				}
+			});
+			fails += check(impl, "addAll( size + 1 ) throws", a -> {
+				try {
+					a.addAll(4, List.of("z"));
+					return "no throw, size=" + a.size();
+				}
+				catch (IndexOutOfBoundsException e) {
+					return a.size() == 3 ? "threw, size 3" : "threw, size=" + a.size();
+				}
+				catch (RuntimeException e) {
+					return "EX:" + e.getClass().getSimpleName();
+				}
+			});
+			// deleteAt( -1 ) now throws, so the -1 sentinel must stay private to pop: a pop that shrinks by one and
+			// returns the tail is the other half of that review item
+			fails += check(impl, "pop after deleteAt( -1 ) throws", a -> {
+				Object tail = a.pop();
+				return tail + "," + contents(a);
+			});
+		}
+		System.out.println("compat: mismatches=" + fails);
+		return fails;
+	}
+
+	// one impl against the plain ArrayList reference, which is the shape CFML semantics are written against
+	private static int check(String impl, String name, Op op) {
+		Arr a = Arrs.create(impl);
+		a.append("a");
+		a.append("b");
+		a.append("c");
+		String expected = outcome(fresh(), op);
+		String got = outcome(a, op);
+		if (!expected.equals(got)) {
+			System.out.println("  COMPAT " + impl + " " + name + " expected=" + clip(expected) + " got=" + clip(got));
+			return 1;
+		}
+		return 0;
+	}
+
+	// for the items where the plain ArrayList reference is deliberately not the oracle: the predicate says whether the
+	// impl showed the reviewed property, so plain's old behaviour is asserted as its own case rather than as expected
+	private static int checkSelf(String impl, String name, java.util.function.Predicate<Arr> holds) {
+		Arr a = Arrs.create(impl);
+		a.append("a");
+		a.append("b");
+		a.append("c");
+		boolean got;
+		try {
+			got = holds.test(a);
+		}
+		catch (RuntimeException e) {
+			got = false;
+		}
+		if (!got) {
+			System.out.println("  COMPAT " + impl + " " + name + " (property did not hold)");
+			return 1;
+		}
+		return 0;
+	}
+
+	private static Arr fresh() {
+		Arr a = Arrs.create("plain");
+		a.append("a");
+		a.append("b");
+		a.append("c");
+		return a;
+	}
+
 
 	private static String clip(String s) {
 		return s.length() > 80 ? s.substring(0, 80) + "..." : s;
@@ -313,6 +461,9 @@ public final class Verify {
 		Arr a = Arrs.filled(impl, n);
 		AtomicBoolean stop = new AtomicBoolean();
 		AtomicLong reads = new AtomicLong(), errors = new AtomicLong(), bad = new AtomicLong(), copies = new AtomicLong(), deletes = new AtomicLong();
+		// one counter per failing site, so a run names the branch instead of only the total. No caps: a silent site is
+		// evidence, a capped one is not
+		AtomicLong badGet = new AtomicLong(), badWalk = new AtomicLong(), badIndex = new AtomicLong(), badLen = new AtomicLong(), badElem = new AtomicLong(), badDup = new AtomicLong();
 		List<Thread> ts = new ArrayList<>();
 		ts.add(new Thread(() -> {
 			Random r = new Random(7);
@@ -333,23 +484,41 @@ public final class Verify {
 					try {
 						int op = r.nextInt(10);
 						if (op < 6) {
-							if (!isElement(a.get(1 + r.nextInt(n - 1)), n)) bad.incrementAndGet();
+							if (!isElement(a.get(1 + r.nextInt(n - 1)), n)) {
+								bad.incrementAndGet();
+								badGet.incrementAndGet();
+							}
 						}
 						else if (op < 8) {
 							a.forEach(o -> {
-								if (!isElement(o, n)) bad.incrementAndGet();
+								if (!isElement(o, n)) {
+									bad.incrementAndGet();
+									badWalk.incrementAndGet();
+								}
 							});
 						}
 						else if (op < 9) {
 							int k = a.indexOf(r.nextInt(n));
-							if (k < 0 || k > n) bad.incrementAndGet();
+							// 0-based, -1 when absent: in [ 0, n ) is a hit, -1 is a legitimate miss, anything else is a torn result
+							if (k < -1 || k >= n) {
+								bad.incrementAndGet();
+								badIndex.incrementAndGet();
+							}
 						}
 						else {
 							Object[] copy = a.toArray();
 							boolean[] seen = new boolean[n];
 							boolean ok = copy.length == n || copy.length == n - 1;
+							if (!ok) badLen.incrementAndGet();
 							for (Object o: copy) {
-								if (!isElement(o, n) || seen[(Integer) o]) ok = false;
+								if (!isElement(o, n)) {
+									ok = false;
+									badElem.incrementAndGet();
+								}
+								else if (seen[(Integer) o]) {
+									ok = false;
+									badDup.incrementAndGet();
+								}
 								else seen[(Integer) o] = true;
 							}
 							if (!ok) bad.incrementAndGet();
@@ -365,6 +534,10 @@ public final class Verify {
 			}));
 		}
 		runAll(ts);
+		// errors and non-element returns are counted separately and both gate the run, but the verdict names each: a
+		// zero here is a result, so never fold the two back into one number
+		if (bad.get() > 0)
+			System.out.println("  bad sites: get=" + badGet.get() + " walk=" + badWalk.get() + " index=" + badIndex.get() + " len=" + badLen.get() + " elem=" + badElem.get() + " dup=" + badDup.get());
 		int b = (int) (errors.get() + bad.get());
 		System.out.println("middleRace " + impl + ": deletes=" + deletes.get() + " reads=" + reads.get() + " toArray=" + copies.get() + " errors=" + errors.get() + " nonElement=" + bad.get() + (b == 0 ? " ok" : " BAD"));
 		return b;

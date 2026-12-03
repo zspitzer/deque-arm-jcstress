@@ -75,10 +75,10 @@ final class SyncListArr implements Arr {
 		}
 	}
 
-	// ArraySupport.remove( Object ) -> ListAsArray.indexOf: 1 monitor
+	// ArraySupport.remove( Object ) -> ListAsArray.indexOf: 1 monitor. List.indexOf contract, 0-based, -1 when absent
 	@Override
 	public int indexOf(Object value) {
-		return list.indexOf(value) + 1;
+		return list.indexOf(value);
 	}
 
 	// ListAsArray.sortIt -> SynchronizedList.sort: the whole sort, comparator included, under the monitor
@@ -92,4 +92,33 @@ final class SyncListArr implements Arr {
 	public Object[] toArray() {
 		return list.toArray();
 	}
+
+	@Override
+	public boolean addAll(int index, java.util.Collection<Object> c) {
+		return list.addAll(index, c);
+	}
+
+	// synchronizedList's live fail-fast view, what ArrayImpl wrapped on 8.0
+	@Override
+	public List<Object> subList(int fromIndex, int toIndex) {
+		return list.subList(fromIndex, toIndex);
+	}
+
+	// List.add( index, value ): one monitor on the synchronizedList
+	@Override
+	public void insert(int key, Object value) {
+		int n = list.size();
+		if (key < 1 || key > n + 1) throw Arr.outOfRange(key, n);
+		list.add(key - 1, value);
+	}
+
+	// setE: one monitor
+	@Override
+	public Object set(int key, Object value) {
+		int n = list.size();
+		if (key < 1 || key > n) throw Arr.outOfRange(key, n);
+		list.set(key - 1, value);
+		return value;
+	}
+
 }
