@@ -52,11 +52,11 @@ public class MiddleBench {
 		return v;
 	}
 
-	// arrayDelete( arr, value ): find it, then delete by index
+	// arrayDelete( arr, value ): ArrayFind.find hands back a 1-based key, so map indexOf + 1 the way core does
 	@Benchmark
 	public Object deleteByValue() {
 		Object v = arr.get(mid);
-		arr.deleteAt(arr.indexOf(v));
+		arr.deleteAt( arr.indexOf( v ) + 1 );
 		arr.append(v);
 		return v;
 	}
