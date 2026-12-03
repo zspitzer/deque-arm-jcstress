@@ -1,0 +1,242 @@
+[
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 63.17576494444947
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 5892.956517257771
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 329645.6728179224
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 192.8280177142308
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 19265.630332700424
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1987869.866649239
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 152.036030234322
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 15070.641595637391
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 2023632.947987508
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 120.84889762800431
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 12826.007455928235
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendLoop",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1261218.7287087913
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 57.3550109036361
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 3778.5310797093575
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 240400.77032723775
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 189.43385621278466
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 17958.153429927672
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1799440.0202641508
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 150.85921004122903
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 13816.978812173546
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1390594.1244929454
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 104.3997569228621
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 10097.646619690428
+  }
+ },
+ {
+  "benchmark": "bench.BuildBench.appendPresized",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 1078987.3939186733
+  }
+ }
+]

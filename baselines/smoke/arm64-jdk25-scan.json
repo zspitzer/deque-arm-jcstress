@@ -1,0 +1,362 @@
+[
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 2.2117963989708405
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2.2067015741121137
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 2.197957144446587
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 15.330700456525767
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 15.452219383465392
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 15.596893002797493
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 2.933832939883817
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2.940221166665983
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitFirst",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 2.899288967649555
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 8.555524209437692
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 525.017309641848
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 56980.797109427345
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 18.281836835636373
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 588.9715683431727
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 56552.43878036296
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 13.987533160716913
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 703.159913861234
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitLast",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 73102.8768418063
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 5.8267002341655685
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 266.4288203508778
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 30367.693981532317
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 16.915290348830336
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 315.34426193913527
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 31379.07627075833
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 11.028317949294014
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 361.78461219140104
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.hitMid",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 38466.62942970248
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 8.973071735426755
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 519.2109895301984
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 56756.57140826385
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 18.358079195735712
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 646.0705266391204
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 56546.26983360483
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 13.832628234922181
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 721.2785690253564
+  }
+ },
+ {
+  "benchmark": "bench.ScanBench.miss",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 72806.62646392941
+  }
+ }
+]
