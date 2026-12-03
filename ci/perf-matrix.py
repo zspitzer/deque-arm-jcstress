@@ -98,6 +98,7 @@ def header(order: list[str]) -> str:
 def main(argv: list[str]) -> int:
 	ref = None
 	base_dir = None
+	tag = None
 	files = []
 	i = 0
 	while i < len(argv):
@@ -106,6 +107,9 @@ def main(argv: list[str]) -> int:
 			i += 2
 		elif argv[i] == "-base":
 			base_dir = Path(argv[i + 1])
+			i += 2
+		elif argv[i] == "-tag":
+			tag = argv[i + 1]
 			i += 2
 		else:
 			files.append(Path(argv[i]))
@@ -150,7 +154,9 @@ def main(argv: list[str]) -> int:
 	# score is already meaningful as-is, and dividing it would invent a number nobody asked for.
 	loop_cells = {"appendLoop", "appendPresized"}
 
-	print("## perf matrix")
+	# The tag is how a round is identified once it is done, so it goes in the heading rather than in the filenames:
+	# the artifact paths and the compare job's `ci-*.json` glob depend on those staying `ci-<gate>`.
+	print(f"## perf matrix{' — ' + tag if tag else ''}")
 	print()
 	print(f"{len(legs)} legs across {len(gates)} gate{'s' if len(gates) > 1 else ''}. Scores are **indicative**, not "
 		"decision-grade: a GitHub runner moves 10-20% between runs, so read the ratios as direction, not as a threshold.")

@@ -1,5 +1,11 @@
 name: perf
 
+# The tag is the only thing that distinguishes one dispatch from the next once the run is done, so it goes in the
+# run name and in the matrix title. It is deliberately not part of the capture filenames: those are `ci-<gate>`
+# because the artifact paths and the compare job's `ci-*.json` glob depend on them, and a tag with spaces or a
+# slash would break both. Round identity lives in the title and in the perf-matrix artifact, not in the filenames.
+run-name: perf ${{ inputs.tag }} · ${{ inputs.tier }}
+
 # Indicative perf numbers, not a decision. A GitHub runner moves 10-20% between runs, which is larger than the
 # 1-10 ns changes the read-path followups are trying to make, so these columns are direction: they answer "does arm64
 # differ from x86", "does JDK 27 differ from 25", and "does this round differ from the last one". They do not resolve a
@@ -26,6 +32,10 @@ on:
         type: choice
         options: [ smoke, gate ]
         default: smoke
+      tag:
+        description: 'round tag - names the run and the matrix title'
+        type: string
+        default: ci
 
 
 
@@ -126,7 +136,7 @@ jobs:
       # are compared, because smoke and gate differ in forks and iterations.
       - name: matrix
         run: |
-          python ci/perf-matrix.py -base "baselines/${{ inputs.tier }}" $(find legs -name 'ci-*.json' | sort) > matrix.md
+          python ci/perf-matrix.py -tag "${{ inputs.tag }}" -base "baselines/${{ inputs.tier }}" $(find legs -name 'ci-*.json' | sort) > matrix.md
           cat matrix.md >> "$GITHUB_STEP_SUMMARY"
 
       # The summary only exists for the lifetime of the run, so the table goes into an artifact too - that is what
