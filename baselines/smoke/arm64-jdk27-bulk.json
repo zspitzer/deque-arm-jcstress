@@ -1,0 +1,122 @@
+[
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 10.946512895326842
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 580.8664693439387
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "plain",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 65273.23715509929
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 467.7576153628351
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 46160.96428168158
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "synclist",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 4552125.638398915
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 20.571235158594337
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 691.2252083153248
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "stamped",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 62528.81713740837
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "10"
+  },
+  "primaryMetric": {
+   "score": 26.153647784135348
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "1000"
+  },
+  "primaryMetric": {
+   "score": 2357.344461232184
+  }
+ },
+ {
+  "benchmark": "bench.ReadBench.iterate",
+  "params": {
+   "impl": "deque",
+   "size": "100000"
+  },
+  "primaryMetric": {
+   "score": 242281.58878280094
+  }
+ }
+]

@@ -43,6 +43,16 @@ def label(path: Path) -> str:
 	return f"{arch}{'-' + variant if variant else ''}/{jdk or 'jdk?'}/{gate}"
 
 
+
+def base_label(stem: str) -> str:
+	"""leg label for a committed baseline, whose file is named `<arch>-<jdk>-<gate>.json`. Baselines are
+	committed, not downloaded, so they have no artifact directory to read the leg from."""
+	parts = stem.split("-")
+	arch = "arm64" if parts[0].startswith("arm") else "x86"
+	jdk = next((p for p in parts if p.startswith("jdk")), "")
+	return f"{arch}/{jdk or 'jdk?'}/{parts[-1]}"
+
+
 def rows(path: Path):
 	"""(bench, params key, score, error) from a JMH JSON result record"""
 	for r in json.loads(path.read_text(encoding="utf-8")):
@@ -87,11 +97,15 @@ def header(order: list[str]) -> str:
 
 def main(argv: list[str]) -> int:
 	ref = None
+	base_dir = None
 	files = []
 	i = 0
 	while i < len(argv):
 		if argv[i] == "-ref":
 			ref = argv[i + 1]
+			i += 2
+		elif argv[i] == "-base":
+			base_dir = Path(argv[i + 1])
 			i += 2
 		else:
 			files.append(Path(argv[i]))
@@ -110,6 +124,18 @@ def main(argv: list[str]) -> int:
 		if per:
 			legs[leg] = per
 
+	# A committed baseline is one capture per leg, named `<arch>-<jdk>-<gate>.json`, and the directory it lives
+	# in names the tier. Only a ratio of two runs of the same cells on the same host cancels that host's
+	# systematic error, so this compares a leg against its own previous round, never against another leg.
+	bases: dict[str, dict] = {}
+	if base_dir:
+		for f in sorted(base_dir.glob("*.json")):
+			per = {}
+			for b, key, score, err in rows(f):
+				per[(b, key)] = (score, err)
+			if per:
+				bases[base_label(f.stem)] = per
+
 	if not legs:
 		print("no primary metrics found in any capture", file=sys.stderr)
 		return 1
@@ -122,12 +148,17 @@ def main(argv: list[str]) -> int:
 	# Cells whose score is one invocation of a loop over `size` elements, so the raw column is a blended total.
 	# Listed explicitly rather than guessed from the method name: `ReadBench.indexedLoop` is also a loop but its
 	# score is already meaningful as-is, and dividing it would invent a number nobody asked for.
-	loop_cells = {"appendLoop"}
+	loop_cells = {"appendLoop", "appendPresized"}
 
 	print("## perf matrix")
 	print()
 	print(f"{len(legs)} legs across {len(gates)} gate{'s' if len(gates) > 1 else ''}. Scores are **indicative**, not "
 		"decision-grade: a GitHub runner moves 10-20% between runs, so read the ratios as direction, not as a threshold.")
+	if bases:
+		print(f"Baselines: {base_dir} ({len(bases)} legs) - the `vs baseline` table below compares each leg with")
+		print("its own committed capture, which is the only comparison that cancels a host's systematic error.")
+	elif base_dir:
+		print(f"No committed baseline in {base_dir} - every `vs baseline` cell below will be empty.")
 
 	for gate in gates:
 		group = sorted(leg for leg in legs if leg.split("/")[-1] == gate)
@@ -152,13 +183,33 @@ def main(argv: list[str]) -> int:
 			cells_txt = [mark(s, None if i == 0 else base, ".1f") for i, s in enumerate(scores)]
 			print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(cells_txt)} |")
 
+		if bases:
+			print()
+			print("#### vs baseline")
+			print()
+			print("Each leg against its own committed capture on the same arch and JDK, per tier. A ratio here is the")
+			print("round-over-round move; a blank means that leg has no committed baseline yet.")
+			print()
+			print(header(names))
+			for b, key in cells:
+				row = []
+				for leg in group:
+					s = legs[leg].get((b, key), (None, None))[0]
+					bl = bases.get(leg, {}).get((b, key))
+					if s is None or bl is None or not bl[0]:
+						row.append("-")
+						continue
+					d = s / bl[0]
+					row.append(f"{d:.2f}×" + (" *noise*" if abs(d - 1.0) < 0.10 else ""))
+				print(f"| `{b.split('.')[-1]}` | `{short(key)}` | {' | '.join(row)} |")
 		if any(b.split(".")[-1] in loop_cells for b, _ in cells):
 			print()
 			print("#### per element (score / size)")
 			print()
-			print("`BuildBench.appendLoop` scores the whole build, so this is the only way to read a per-append cost out")
-			print("of it. It is still blended with growth copies - a pre-sized append cell would separate allocation")
-			print("cost from reallocation, and that split is what a `DEFAULT_CAP` decision actually needs.")
+			print("`appendLoop` and `appendPresized` both score the whole build, so this is the only way to read")
+			print("a per-append cost out of them. `appendPresized` builds into an array sized to the final length,")
+			print("so it pays no growth copies: the gap between the two rows is reallocation, not append. That is")
+			print("the split a `DEFAULT_CAP` decision needs, and `appendLoop` alone cannot give it.")
 			print()
 			print(header(names))
 			for b, key in cells:

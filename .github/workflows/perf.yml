@@ -120,9 +120,13 @@ jobs:
 
       # Written to a file first rather than piped into the summary, because Actions' default shell has no pipefail
       # and a `| tee` would report tee's exit code instead of the matrix's.
+      # Baselines are committed under baselines/<tier>/ and come from the checkout, so the ref is a file in
+      # the repo rather than a cache entry that might silently not be there. A missing dir is not an error:
+      # perf-matrix.py prints a leg against nothing as "-" and says so in the header. Only same-tier captures
+      # are compared, because smoke and gate differ in forks and iterations.
       - name: matrix
         run: |
-          python ci/perf-matrix.py $(find legs -name 'ci-*.json' | sort) > matrix.md
+          python ci/perf-matrix.py -base "baselines/${{ inputs.tier }}" $(find legs -name 'ci-*.json' | sort) > matrix.md
           cat matrix.md >> "$GITHUB_STEP_SUMMARY"
 
       # The summary only exists for the lifetime of the run, so the table goes into an artifact too - that is what
