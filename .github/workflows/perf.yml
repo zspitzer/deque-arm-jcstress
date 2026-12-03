@@ -79,4 +79,5 @@ jobs:
           pattern: perf-*
           path: legs
 
+      - name: matrix
         run: python ci/perf-matrix.py $(find legs -name 'ci-*.json' | sort) >> "$GITHUB_STEP_SUMMARY"
