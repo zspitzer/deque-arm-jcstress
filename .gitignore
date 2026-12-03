@@ -15,3 +15,6 @@ jcstress-results-*
 # a committed one is a stale claim about a run nobody can reproduce.
 jcstress.txt
 summary.txt
+
+# py_compile / import side effects from running ci/perf-matrix.py locally.
+__pycache__/
