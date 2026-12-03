@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def label(path: Path) -> str:
-	"""leg label from the path: dir name above the json, reduced to arch + JDK"""
+	"""leg label from the path: dir name above the json, reduced to arch + JDK + gate"""
 	name = path.parent.name
 	arch = "arm64" if "arm" in name else "x86"
 	jdk = ""
@@ -33,7 +33,14 @@ def label(path: Path) -> str:
 	# the gate comes from the artifact dir name (perf-<os>-jdk<N>-<gate>), not the file stem - the capture is always
 	# named ci-<gate>.json, so splitting the stem yields "ci" for every leg and silently collapses the columns
 	gate = name.rsplit("-", 1)[-1]
-	return f"{arch}/{jdk or 'jdk?'}/{gate}"
+	# A probe round puts two captures of the same gate in one directory and distinguishes them by capture
+	# name (scan-sw-on.json vs scan-sw-off.json). The variant rides on the arch segment, not the gate
+	# slot, because main() keys its tables on the last segment and drops it from the column name - a
+	# variant there would split one gate into two tables, each compared against itself.
+	# CI captures are named ci-<gate>.json, so the stem carries no variant and the CI label is unchanged.
+	stem = path.stem
+	variant = stem[len(gate) + 1:] if stem.startswith(gate + "-") else ""
+	return f"{arch}{'-' + variant if variant else ''}/{jdk or 'jdk?'}/{gate}"
 
 
 def rows(path: Path):
