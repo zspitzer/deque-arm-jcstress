@@ -1,0 +1,82 @@
+name: perf
+
+# Indicative perf numbers, not a decision. A GitHub runner moves 10-20% between runs, which is larger than the
+# 1-10 ns changes the read-path followups are trying to make, so these columns are direction: they answer "does arm64
+# differ from x86", "does JDK 27 differ from 25", and "does this round differ from the last one". They do not resolve a
+# threshold, and nothing should be quoted from them as an absolute ns.
+#
+# Every leg of the matrix uploads its own capture and a compare job merges them into one table, so a single dispatch
+# reads as a comparison instead of as N separate logs. Both the matrix inputs take a JSON array, which is how GitHub
+# lets a dispatch choose how wide to run: default is 4 legs (2 arches x JDK 25/27), and a dispatch can widen either
+# axis without touching the file.
+
+on:
+  workflow_dispatch:
+    inputs:
+      jdk:
+        description: 'Temurin JDKs as a JSON array'
+        type: string
+        default: '["25", "27"]'
+      gate:
+        description: 'gate arms as a JSON array (scan|read|bulk|build)'
+        type: string
+        default: '["scan", "build"]'
+      tier:
+        description: 'smoke (~60s/leg) or gate (~10min/leg) - both are indicative'
+        type: choice
+        options: [ smoke, gate ]
+        default: smoke
+
+jobs:
+  perf:
+    strategy:
+      # A leg failing for a reason unrelated to the measurement must not erase the legs that produced data.
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04-arm, ubuntu-24.04 ]
+        jdk: ${{ fromJSON(inputs.jdk) }}
+        gate: ${{ fromJSON(inputs.gate) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+          cache: maven
+
+      - name: build
+        run: mvn -B -q -DskipTests package
+
+      # ci/gate.sh owns the cell filter, the sweep and the guard against a filter matching nothing. This step only
+      # names the capture after the leg, so the compare job can label each column from the artifact path.
+      - name: jmh
+        run: TAG=ci-${{ matrix.gate }} bash ci/gate.sh ${{ matrix.tier }} ${{ matrix.gate }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: perf-${{ matrix.os }}-jdk${{ matrix.jdk }}-${{ matrix.gate }}
+          path: |
+            test-output/analysis/ci-${{ matrix.gate }}.txt
+            test-output/analysis/ci-${{ matrix.gate }}.json
+  # One table across every leg. It runs whether the legs passed or failed, because the failure of one leg is itself
+  # something worth seeing next to the numbers the others produced.
+  compare:
+    needs: perf
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # v8, matching upload-artifact@v7 - v4 cannot read v7's v4-v6 artifact backend. pattern downloads every leg into
+      # its own directory, which is what lets ci/perf-matrix.py label each column from the dir name (arch/JDK/gate)
+      # instead of a hand-maintained manifest.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: perf-*
+          path: legs
+
+        run: python ci/perf-matrix.py $(find legs -name 'ci-*.json' | sort) >> "$GITHUB_STEP_SUMMARY"
