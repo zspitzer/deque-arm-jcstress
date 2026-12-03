@@ -30,7 +30,37 @@ on:
         default: filter
 
 jobs:
+  # One job builds both modules so ~/.m2 is populated once, and every matrix leg restores that instead of eight cold
+  # `mvn` runs hitting Maven Central at the same time. Round 47014401854 proved the cache alone is not enough: on the
+  # first round with a new key there is nothing to restore, so all eight legs still fetched cold and Central 429'd two
+  # of them. This makes Central traffic a function of the key, not of the matrix width.
+  # Identical to perf.yml's warm job, including the key - keep the two byte-for-byte.
+  warm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: cache maven
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('pom.xml', 'jcstress/pom.xml') }}
+          restore-keys: maven-
+
+      # Both modules, because the perf legs need jmh and the jcstress leg needs jcstress's own dependency set. Only
+      # the cache matters here - a build failure in this job still saves whatever was downloaded before it.
+      - name: fetch dependencies
+        run: |
+          mvn -B -q -DskipTests package
+          mvn -B -q -f jcstress/pom.xml -DskipTests package
   jcstress:
+    needs: warm
     strategy:
       fail-fast: false
       matrix:
