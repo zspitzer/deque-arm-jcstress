@@ -43,16 +43,27 @@ OUT="${OUT:-test-output/analysis}"
 # KNOBS is the model's sysprop axis, kept separate from JMH_FLAGS so a JVM-flag probe and a
 # code-shape A/B stay distinguishable in the header.
 JVM_FLAGS="${JMH_FLAGS:-} ${KNOBS:-}"
+# SWEEP_CALLER records whether the caller picked a sweep before the gate case below assigns one, so the
+# band narrowing can be a default rather than a hard override.
+SWEEP_CALLER="${SWEEP:-}"
 
 case "$ARM" in
 	smoke)    F=1; WI=2; I=3; W=300ms; R=300ms ;;
-	gate)     F="${F:-3}"; WI="${WI:-3}"; I="${I:-8}"; W="${W:-500ms}"; R="${R:-500ms}" ;;
+	# band: the fast arm. Smaller windows and the CFML-size sweep only, so a knob A/B costs minutes, not
+	# the ~33 min a gate scan round now takes. Ratios against -ref are valid here because both shapes ran
+	# on the same host in the same tier; absolute ns are not comparable to a gate capture.
+	band)     F="${F:-2}"; WI="${WI:-2}"; I="${I:-4}"; W="${W:-250ms}"; R="${R:-250ms}" ;;
 	# the baseline arm copies an accepted capture into the baseline file and runs no JMH
 	baseline) OUT_COPY=1 ;;
-	*) echo "unknown arm '$ARM' (smoke|gate|baseline)" >&2; exit 1 ;;
+	*) echo "unknown arm '$ARM' (smoke|band|gate|baseline)" >&2; exit 1 ;;
+
 esac
 
 # The cell sets. Each is one question. JMH takes the regex as a positional argument - there is no
+# The sweep is one decision, not four, and a caller's SWEEP is not clobbered by it: the gate case below
+# only assigns CELLS, so `SWEEP=30 ci/gate.sh band scan` narrows the run instead of being ignored. The
+# default is the full five-point list; band narrows it after the case.
+SWEEP="${SWEEP:-10,30,100,1000,100000}"
 # -re/-regex - and a filter typed through cmd.exe splits on the '|', so this runs java from bash.
 case "$GATE" in
 	# The read-path followups spec's item 1: scan() pays getAcquire per element. The four cells differ
@@ -69,18 +80,24 @@ case "$GATE" in
 	# The scan cells carry a `sync` axis (2 arms). plain and synclist ignore it, so each of those is measured
 	# twice for the same answer - kept on purpose: the pair reading identical is a free noise control, and it
 	# is the validity check that says a moving deque row is not the host drifting under both arms.
-	scan)     CELLS='ScanBench\.(hitFirst|hitMid|hitLast|miss)$'; SWEEP=10,30,100,1000,100000 ;;
+	scan)     CELLS='ScanBench\.(hitFirst|hitMid|hitLast|miss)$' ;;
 	# The point read: deque against the list it replaces. This is the cell the port was justified on.
-	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$'; SWEEP=10,30,100,1000,100000 ;;
+	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$' ;;
 	# The bulk read through range(): duplicate()/toArray() ride on this.
-	bulk)     CELLS='ReadBench\.(iterate)$'; SWEEP=10,30,100,1000,100000 ;;
+	bulk)     CELLS='ReadBench\.(iterate)$' ;;
 	# Append-shaped accumulation: arr = [], then append in a loop, request-local. BuildBench scores the whole
 	# build, so the per-append number is score/size and ci/perf-matrix.py derives it. appendPresized builds into
 	# an array already sized to the final length, so the delta against appendLoop is reallocation cost rather
 	# than append cost - the split a DEFAULT_CAP decision needs and appendLoop cannot give on its own.
-	build)    CELLS='BuildBench\.(appendLoop|appendPresized)$'; SWEEP=10,30,100,1000,100000 ;;
+	build)    CELLS='BuildBench\.(appendLoop|appendPresized)$' ;;
 	*) echo "unknown gate '$GATE' (scan|read|bulk|build)" >&2; exit 1 ;;
 esac
+
+# band is the fast arm, so it runs the CFML-size sweep only: 10 is fixed overhead, 30 and 100 are where
+# a per-element cost is separable from call overhead at all. 1000 and 100000 are scaling points the gate
+# tier already captures, and keeping them is most of the wall clock a knob round does not need. An
+# explicit SWEEP from the caller still wins, because narrowing is a default, not a policy.
+if [ "$ARM" = band ] && [ -z "$SWEEP_CALLER" ]; then SWEEP="10,30,100"; fi
 
 if [ ! -f "$JAR" ]; then
 	echo "no $JAR - run 'mvn -B -q -DskipTests package' first" >&2
@@ -122,6 +139,9 @@ CAPTURE="$OUT/$TAG.txt"
 	echo "# jvm_flags=${JVM_FLAGS:-<none>}"
 	echo "# knobs=${KNOBS:-<none>}"
 	echo "# sweep=$SWEEP"
+	# an impl filter is a different run, not a smaller one: the count above is cells x sizes and says nothing
+	# about which impls were selected, so state it here next to the knobs.
+	echo "# impl=${IMPL:-all}"
 	echo "# cells=$CELLS"
 	echo "# forks=$F warmup=$WI x $W, measure=$I x $R"
 	echo
@@ -130,7 +150,7 @@ CAPTURE="$OUT/$TAG.txt"
 RC=0
 # verify.bat runs JMH too and leaves jmh.lock behind, which a second run refuses without this
 java $JVM_FLAGS -Djmh.ignoreLock=true -jar "$JAR" "$CELLS" \
-	-p "size=$SWEEP" \
+	-p "size=$SWEEP" ${IMPL:+-p "impl=$IMPL"} \
 	-f "$F" -wi "$WI" -i "$I" -w "$W" -r "$R" \
 	-prof gc -rf json -rff "$OUT/$TAG.json" >> "$CAPTURE" 2>&1 || RC=$?
 

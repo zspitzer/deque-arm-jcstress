@@ -30,7 +30,7 @@ on:
       tier:
         description: 'smoke (~2-4min/leg) or gate (scan ~35min, read ~11min, bulk ~4min, build ~7min) - both are indicative'
         type: choice
-        options: [ smoke, gate ]
+        options: [ smoke, band, gate ]
         default: smoke
       knobs:
         description: 'sysprops for every leg, e.g. -Darray.scanPlain=true. One shape per run: a knob round and the shipped shape must be two dispatches, never one'
