@@ -23,7 +23,7 @@ final class Arrs {
 			case "deque":
 				// cap == 0 keeps core's eager DEFAULT_CAP; a given cap is the size a literal or a known-size
 				// caller would ask for.
-				return cap == 0 ? new DequeArr() : new DequeArr(cap);
+				return cap == 0 ? new DequeArr( DequeArr.DEFAULT_CAP, sync() ) : new DequeArr( cap, sync() );
 			default:
 				throw new IllegalArgumentException("unknown impl [" + impl + "]");
 		}
@@ -43,6 +43,20 @@ final class Arrs {
 			a.append(v);
 		}
 		return a;
+	}
+
+	// Sync is a property of the deque only: `plain` and `synclist` have no unsynchronized shape, so the two
+	// references ignore the flag and a !sync round compares deque to the same reference on both sides. The
+	// thread-local lives here rather than being threaded through every cell, because a JMH @Setup that builds the
+	// array is the only place that needs it, and adding a parameter to filled() would touch every caller for one user.
+	private static final ThreadLocal<Boolean> SYNC = ThreadLocal.withInitial(() -> Boolean.TRUE);
+
+	static void sync(boolean b) {
+		SYNC.set(b);
+	}
+
+	private static boolean sync() {
+		return SYNC.get();
 	}
 
 	// a for-in body: sums the elements, so the walk can't be dead-code eliminated

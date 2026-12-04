@@ -24,6 +24,10 @@
 #   ci/gate.sh gate scan                  # a decision on the item 1 cells
 #   ci/gate.sh baseline scan              # adopt the current capture as the baseline
 #   KNOBS='-Darray.scanPlain=true' ci/gate.sh gate scan    # the knob shape, not the shipped one
+#
+# -Darray.scanPlain is read by DequeArr.scan() and is the only knob the scan arm responds to. The scan cells carry a
+# `sync` axis, and item 1 needs both halves as separate rounds: sync trades n barriers for one fence, !sync drops them.
+# Other arms ignore it silently, so a scan knob on a read or bulk round measures the shipped shape.
 #   TAG=before ci/gate.sh gate scan       # name the capture
 #
 # Writes (in OUT): <tag>.txt, and <gate>-baseline.txt when adopting one.
@@ -55,16 +59,26 @@ case "$GATE" in
 	# ONLY in where the target is, so the delta between hitFirst and miss is the walk, not the loop.
 	# synclist is the monitor-based comparison: it holds the list lock for the whole scan, so it is
 	# the shape a plain-load rewrite is being measured against, not a variant of it.
-	scan)     CELLS='ScanBench\.(hitFirst|hitMid|hitLast|miss)$'; SWEEP=10,1000,100000 ;;
+	#
+	# The small-array band (30, 100) is the point of the sweep: most CFML arrays are tens of elements, so a
+	# per-element claim that only shows up at 1000 is measuring a shape the language rarely builds. 10 is fixed
+	# overhead, 100000 the scaling extrapolation, and 1000 stays because it is the last size where the walk is
+	# still clean of magic. At 30 and 100 a scan is 6-20 ns against a ~1.5 ns call cost, i.e. the narrow band
+	# where a per-element cost is separable from call overhead at all.
+	#
+	# The scan cells carry a `sync` axis (2 arms). plain and synclist ignore it, so each of those is measured
+	# twice for the same answer - kept on purpose: the pair reading identical is a free noise control, and it
+	# is the validity check that says a moving deque row is not the host drifting under both arms.
+	scan)     CELLS='ScanBench\.(hitFirst|hitMid|hitLast|miss)$'; SWEEP=10,30,100,1000,100000 ;;
 	# The point read: deque against the list it replaces. This is the cell the port was justified on.
-	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$'; SWEEP=10,1000,100000 ;;
+	read)     CELLS='ReadBench\.(get|indexedLoop|iterate)$'; SWEEP=10,30,100,1000,100000 ;;
 	# The bulk read through range(): duplicate()/toArray() ride on this.
-	bulk)     CELLS='ReadBench\.(iterate)$'; SWEEP=10,1000,100000 ;;
+	bulk)     CELLS='ReadBench\.(iterate)$'; SWEEP=10,30,100,1000,100000 ;;
 	# Append-shaped accumulation: arr = [], then append in a loop, request-local. BuildBench scores the whole
 	# build, so the per-append number is score/size and ci/perf-matrix.py derives it. appendPresized builds into
 	# an array already sized to the final length, so the delta against appendLoop is reallocation cost rather
 	# than append cost - the split a DEFAULT_CAP decision needs and appendLoop cannot give on its own.
-	build)    CELLS='BuildBench\.(appendLoop|appendPresized)$'; SWEEP=10,1000,100000 ;;
+	build)    CELLS='BuildBench\.(appendLoop|appendPresized)$'; SWEEP=10,30,100,1000,100000 ;;
 	*) echo "unknown gate '$GATE' (scan|read|bulk|build)" >&2; exit 1 ;;
 esac
 

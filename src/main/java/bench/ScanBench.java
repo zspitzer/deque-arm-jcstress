@@ -40,8 +40,18 @@ public class ScanBench {
 	@Param({ "plain", "synclist", "deque" })
 	String impl;
 
-	@Param({ "5", "50", "1000" })
+	// the sweep is owned by ci/gate.sh (-p size=...), not by this annotation - these values are what `run.bat` uses
+	// when no sweep is given. Keep them aligned with gate.sh or a run.bat capture is a third sweep nothing compares
+	// to. They were { 5, 50, 1000 } and silently disagreed with every gate capture ever taken.
+	@Param({ "10", "30", "100", "1000", "100000" })
 	int size;
+
+	// item 1 makes two separate claims and they need two separate rounds: `sync` is the plain-loads-plus-one-fence
+	// shape, `!sync` is no fence at all (lock() returns immediately, so the array pays a barrier per element to
+	// protect nobody). Only the deque has both shapes - Arrs ignores this for plain and synclist, so a !sync round
+	// compares deque against the same two references as the sync round does.
+	@Param({ "true", "false" })
+	boolean sync;
 
 	Arr arr;
 
@@ -50,6 +60,7 @@ public class ScanBench {
 
 	@Setup(Level.Iteration)
 	public void setup() {
+		Arrs.sync(sync);
 		arr = Arrs.filled(impl, size);
 		first = arr.get(1);
 		mid = arr.get(size / 2 + 1);

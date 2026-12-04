@@ -230,6 +230,12 @@ final class DequeArr implements Arr {
 			}
 			long b = x.bounds;
 			int found = scan(x.data, head(b), end(b), o, last);
+			// the fence belongs HERE, in the caller, not at the bottom of scan(): scan returns a hit early, so a
+			// fence below that return leaves the matching slot load plain with nothing between it and the epoch
+			// re-read, and ARM64 can hoist the epoch compare above it. A hit is the path most likely to be left
+			// unfenced, because it reads as "found it, nothing left to worry about". !sync needs none of this:
+			// one owner, so the array must not pay n barriers to protect nobody
+			if (SCAN_PLAIN && sync()) VarHandle.acquireFence();
 			if (found != DIRTY && x.epoch == e) return found;
 		}
 		lock();
@@ -248,7 +254,7 @@ final class DequeArr implements Arr {
 		Object v;
 		for (int j = 0, n = end - head; j < n; j++) {
 			int i = last ? end - 1 - j : head + j;
-			v = AA.getAcquire(d, i);
+			v = SCAN_PLAIN ? d[ i ] : AA.getAcquire( d, i );
 			if (v == TOMBSTONE) return DIRTY;
 			if (o == null ? v == null : o.equals(v)) return i - head;
 		}
@@ -714,6 +720,12 @@ final class DequeArr implements Arr {
 	// negative control for jcstress: -Ddeque.fillnofence=true leaves fill's slot stores plain after the epoch bump, the
 	// code as first ported, so the reuse-by-fill tests can show the ARM reordering
 	static final boolean FILL_NO_FENCE = Boolean.getBoolean("deque.fillnofence");
+
+	// item 1 of arrayimpl-read-path-followups.md, the knob shape: -Darray.scanPlain=true reads the slot with a plain
+	// load instead of AA.getAcquire, and the caller fences once before re-reading the epoch. range() already ships
+	// this shape, so the weaker read is proven safe on this class; the open question is what it is worth. Two
+	// rounds, never one: `sync` trades n barriers for one fence, `!sync` drops them outright.
+	static final boolean SCAN_PLAIN = Boolean.getBoolean("array.scanPlain");
 
 	// unpublished builder: takes ownership of data[ 0, n ) with no lock ops; the volatile store of h publishes the elements
 	static DequeArr of(Object[] data, int n) {
