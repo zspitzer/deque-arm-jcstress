@@ -32,6 +32,11 @@ on:
         type: choice
         options: [ smoke, gate ]
         default: smoke
+      knobs:
+        description: 'sysprops for every leg, e.g. -Darray.scanPlain=true. One shape per run: a knob round and the shipped shape must be two dispatches, never one'
+        type: string
+        default: ''
+
       tag:
         description: 'round tag - names the run and the matrix title'
         type: string
@@ -102,7 +107,12 @@ jobs:
       - name: jmh
         # `tier` is a workflow input, not a matrix axis - `${{ matrix.tier }}` expands to nothing and gate.sh reads the
         # gate name as the arm: "unknown arm 'scan'" on every leg.
+        # KNOBS reaches the fork, so the capture header states the code shape that ran. It is one value for the whole
+        # run: perf-matrix.py refuses a leg set whose captures disagree, which is the trap the followups spec names.
+        env:
+          KNOBS: ${{ inputs.knobs }}
         run: TAG=ci-${{ matrix.gate }} bash ci/gate.sh ${{ inputs.tier }} ${{ matrix.gate }}
+
 
       - uses: actions/upload-artifact@v7
         if: always()

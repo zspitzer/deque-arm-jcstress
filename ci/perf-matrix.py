@@ -53,6 +53,17 @@ def base_label(stem: str) -> str:
 	return f"{arch}/{jdk or 'jdk?'}/{parts[-1]}"
 
 
+def leg_knobs(path: Path) -> str | None:
+	"""the code shape this capture ran with, read from the `# knobs=` line of its sibling .txt header.
+	None means there was no header to read, which is unknown rather than knob-less."""
+	try:
+		head = path.with_suffix(".txt").read_text(encoding="utf-8", errors="replace")[:2000]
+	except OSError:
+		return None
+	line = next((l for l in head.splitlines() if l.startswith("# knobs=")), None)
+	return line[len("# knobs="):].strip() if line is not None else None
+
+
 def rows(path: Path):
 	"""(bench, params key, score, error) from a JMH JSON result record"""
 	for r in json.loads(path.read_text(encoding="utf-8")):
@@ -183,9 +194,10 @@ def main(argv: list[str]) -> int:
 
 	if not files:
 		print("usage: ci/perf-matrix.py [-ref <label>] capture.json ...", file=sys.stderr)
-		return 2
+		print("usage: ci/perf-matrix.py [-ref <label>] [-base <dir>] [-tag <tag>] capture.json ...", file=sys.stderr)
 
 	legs = {}
+	shapes: dict[str, str | None] = {}
 	for f in files:
 		leg = label(f)
 		per = {}
@@ -193,6 +205,20 @@ def main(argv: list[str]) -> int:
 			per[(b, key)] = (score, err)
 		if per:
 			legs[leg] = per
+			shapes[leg] = leg_knobs(f)
+
+	# A knob round and the shipped shape are two different code paths, so one table holding both is not
+	# a comparison - it is a knob measured against the wrong build, which is exactly the trap the
+	# followups spec's measurement protocol names. gate.sh takes one KNOBS per run, so a disagreement
+	# here means two rounds were globbed into one leg dir, which is what test-output/legs quietly
+	# accumulates. Refuse rather than print a table nobody should read.
+	seen = sorted({s for s in shapes.values() if s is not None})
+	if len(seen) > 1:
+		print("captures carry more than one code shape, so this table is not a comparison:", file=sys.stderr)
+		for leg, s in sorted(shapes.items()):
+			print(f"  {leg}: {s if s is not None else 'unknown (no # knobs= header)'}", file=sys.stderr)
+		return 1
+
 
 	# A committed baseline is one capture per leg, named `<arch>-<jdk>-<gate>.json`, and the directory it lives
 	# in names the tier. Only a ratio of two runs of the same cells on the same host cancels that host's
@@ -236,6 +262,12 @@ def main(argv: list[str]) -> int:
 	print(f"{len(legs)} legs across {len(gates)} gate{'s' if len(gates) > 1 else ''}. Scores are **indicative**, not "
 		"decision-grade: a GitHub runner moves 10-20% between runs, so read the ratios as direction, not as a threshold.")
 	print(LEGEND)
+	known_shape = seen[0] if len(seen) == 1 else None
+	if known_shape and known_shape != "<none>":
+		print(f"Knobs: `{known_shape}` - every leg in this table ran that shape, not the shipped code.")
+	if any(s is None for s in shapes.values()):
+		print("One or more captures state no knobs, so their code shape is unknown from the table alone.")
+
 	if bases:
 		print(f"Baselines: {base_dir} ({len(bases)} legs) - the `vs baseline` table below compares each leg with")
 		print("its own committed capture, which is the only comparison that cancels a host's systematic error.")
