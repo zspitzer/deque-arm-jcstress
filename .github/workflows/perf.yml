@@ -28,7 +28,7 @@ on:
         type: string
         default: '["scan", "build"]'
       tier:
-        description: 'smoke (~60s/leg) or gate (~10min/leg) - both are indicative'
+        description: 'smoke (~2-4min/leg) or gate (scan ~35min, read ~11min, bulk ~4min, build ~7min) - both are indicative'
         type: choice
         options: [ smoke, gate ]
         default: smoke
