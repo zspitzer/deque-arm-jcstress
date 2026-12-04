@@ -213,7 +213,12 @@ def main(argv: list[str]) -> int:
 	# here means two rounds were globbed into one leg dir, which is what test-output/legs quietly
 	# accumulates. Refuse rather than print a table nobody should read.
 	seen = sorted({s for s in shapes.values() if s is not None})
-	if len(seen) > 1:
+	# Two shapes are only a trap when the table also diffs against a committed baseline: `vs baseline` is a
+	# leg against its own previous round, so a knob leg measured against a shipped-shape baseline prints a
+	# ratio that looks like a finding and isn't one. With no baseline in play, a control/knob pair on one
+	# host is precisely the comparison item 1 needs, so that is allowed and labelled below.
+	if len(seen) > 1 and base_dir:
+
 		print("captures carry more than one code shape, so this table is not a comparison:", file=sys.stderr)
 		for leg, s in sorted(shapes.items()):
 			print(f"  {leg}: {s if s is not None else 'unknown (no # knobs= header)'}", file=sys.stderr)
@@ -265,6 +270,12 @@ def main(argv: list[str]) -> int:
 	known_shape = seen[0] if len(seen) == 1 else None
 	if known_shape and known_shape != "<none>":
 		print(f"Knobs: `{known_shape}` - every leg in this table ran that shape, not the shipped code.")
+	elif len(seen) > 1:
+		print("Knobs: the legs in this table carry different code shapes, so this is a knob A/B on one host "
+			"against `-ref`, not a round against a baseline:")
+		for leg, s in sorted(shapes.items()):
+			if s is not None:
+				print(f"  {leg}: {s}")
 	if any(s is None for s in shapes.values()):
 		print("One or more captures state no knobs, so their code shape is unknown from the table alone.")
 
