@@ -132,7 +132,7 @@ final class DequeArr implements Arr {
 			if (key > 0) idx = key > n ? -1 : head + key - 1;
 			else idx = key == 0 || n + key < 0 ? -1 : head + n + key;
 			// the slot load is an acquire, and so is the bounds load, so the epoch re-read can't float above either
-			Object v = idx < 0 ? END : AA.getAcquire(x.data, idx);
+			Object v = idx < 0 ? END : (READ_PLAIN ? x.data[idx] : AA.getAcquire(x.data, idx));
 			if (v != TOMBSTONE && (NO_VALIDATE || x.epoch == e)) return v;
 		}
 	}
@@ -726,6 +726,13 @@ final class DequeArr implements Arr {
 	// this shape, so the weaker read is proven safe on this class; the open question is what it is worth. Two
 	// rounds, never one: `sync` trades n barriers for one fence, `!sync` drops them outright.
 	static final boolean SCAN_PLAIN = Boolean.getBoolean("array.scanPlain");
+
+	// negative control for item 3 of arrayimpl-read-path-followups.md: -Darray.readPlain=true drops the slot load in
+	// read() to a plain array read while epoch and bounds stay volatile. Unlike the scan knob this is not a candidate
+	// for shipping - it exists so BoundsShiftVsSize can show whether the acquire on the data load is what stops a
+	// reader pairing a post-shift bounds with a pre-shift slot. If the plain variant shows nothing, the cell is too
+	// weak rather than the code being safe.
+	static final boolean READ_PLAIN = Boolean.getBoolean("array.readPlain");
 
 	// unpublished builder: takes ownership of data[ 0, n ) with no lock ops; the volatile store of h publishes the elements
 	static DequeArr of(Object[] data, int n) {

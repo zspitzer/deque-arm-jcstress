@@ -493,6 +493,28 @@ public final class DequeStress {
 		}
 	}
 
+	@JCStressTest
+	@Description("deleteAt( 3 ) on [0,1,2,3,4,5,6,7] shifts slots 3..7 down one, then end - 1. Key 3 exists before and after, so a reader that pairs the post-shift bounds with a pre-shift slot 3 returns 3, the element the delete removed. Under -Darray.readPlain=true the acquire on the data load is gone and nothing else orders it.")
+	@Outcome(id = "2", expect = ACCEPTABLE, desc = "the read landed between the shift and the bounds store, which still says 8 elements")
+	@Outcome(id = "3", expect = ACCEPTABLE, desc = "the read landed before the shift")
+	@Outcome(id = "4", expect = ACCEPTABLE, desc = "the delete completed before the read")
+	@Outcome(id = "-1", expect = ACCEPTABLE_INTERESTING, desc = "the read landed between the bounds store and the shift")
+	@Outcome(id = "-2", expect = FORBIDDEN, desc = "a TOMBSTONE leaked out of read()")
+	@State
+	public static class BoundsShiftVsSize {
+		final DequeArr a = of(0, 1, 2, 3, 4, 5, 6, 7);
+
+		@Actor
+		public void writer() {
+			a.deleteAt(3);
+		}
+
+		@Actor
+		public void reader(I_Result r) {
+			r.r1 = code(a, 3);
+		}
+	}
+
 	// ---- lazy lock ----
 
 	@JCStressTest

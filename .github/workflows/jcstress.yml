@@ -19,9 +19,9 @@ on:
         options: [ '25', '26', '27' ]
         default: '25'
       mode:
-        description: 'fenced (the shipped code), nofence or novalidate (negative controls)'
+        description: 'fenced (the shipped code), nofence, novalidate or readplain (negative controls)'
         type: choice
-        options: [ fenced, nofence, novalidate ]
+        options: [ fenced, nofence, novalidate, readplain ]
         default: fenced
       arms:
         description: 'filter (the 8 push-leg arms) or all (every arm in the suite, including the ones the script excludes on purpose)'
@@ -111,6 +111,8 @@ jobs:
           KNOBS=""
           if [ "${{ matrix.mode }}" = "nofence" ]; then KNOBS="-Ddeque.fillnofence=true"; fi
           if [ "${{ matrix.mode }}" = "novalidate" ]; then KNOBS="-Ddeque.novalidate=true"; fi
+          # item 3 of the read-path followups: a plain slot load in read() with epoch and bounds left volatile
+          if [ "${{ matrix.mode }}" = "readplain" ]; then KNOBS="-Darray.readPlain=true"; fi
           nproc
           java -version 2>&1 | head -3
           # `default` (9 forks per arm), NOT `stress`. See the budget note on the job below: stress is 800

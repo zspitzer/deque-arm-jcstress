@@ -53,7 +53,8 @@ fi
 # correct failure: an arm silently dropped is not evidence about that arm.
 EXPECTED_ARMS="ReuseEndNegativeKey ReuseFillSet ReuseFillResize
 MiddleFrontShiftVsToArray MiddleBackShiftVsToArray
-MiddleInsertBackVsGet MiddleInsertFrontVsGet MiddleInsertGrowth"
+MiddleInsertBackVsGet MiddleInsertFrontVsGet MiddleInsertGrowth
+BoundsShiftVsSize"
 #
 # DERIVE THIS FROM THE FILTER, NOT FROM MEMORY. The first version of this file listed
 # MiddleBackShiftVsGet instead of MiddleBackShiftVsToArray - copied across from the KV spike's arm
@@ -101,7 +102,7 @@ rc=0
 #
 # -jvmArgs disables the flag matrix. Without it jcstress plans hundreds of configs per test (the
 # workflow's own comment says ~590) and the job never finishes.
-FILTER='DequeStress\.(ReuseFillSet|ReuseFillResize|ReuseEndNegativeKey|MiddleInsert\w+|Middle\w+ShiftVsToArray)'
+FILTER='DequeStress\.(ReuseFillSet|ReuseFillResize|ReuseEndNegativeKey|MiddleInsert\w+|Middle\w+ShiftVsToArray|BoundsShiftVsSize)'
 
 
 # ---- ARMS: the push filter, or the whole suite ---------------------------------------------
