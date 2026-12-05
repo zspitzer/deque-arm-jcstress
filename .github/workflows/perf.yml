@@ -28,7 +28,7 @@ on:
         type: string
         default: '["scan", "build"]'
       tier:
-        description: 'smoke (~2-4min/leg) or gate (scan ~35min, read ~11min, bulk ~4min, build ~7min) - both are indicative'
+        description: 'band (~4.5min/leg: 72 configs, 2 forks x 250ms) triages; smoke ~2-4min/leg; gate (scan ~35min) verifies - all indicative. band is decision-grade on arm64 and advisory on x86: its per-row error bars are tight but x86 drifts 10-20% between runs, so a short x86 round can point both ways in one capture. Use band to triage, gate to verify a candidate'
         type: choice
         options: [ smoke, band, gate ]
         default: smoke

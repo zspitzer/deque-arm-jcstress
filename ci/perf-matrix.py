@@ -198,11 +198,23 @@ def main(argv: list[str]) -> int:
 
 	legs = {}
 	shapes: dict[str, str | None] = {}
+	said: dict[str, Path] = {}
 	for f in files:
 		leg = label(f)
 		per = {}
 		for b, key, score, err in rows(f):
 			per[(b, key)] = (score, err)
+		# A leg label is arch+variant/jdk/gate, so two captures that collide on it are indistinguishable in
+		# the column header. Silently keeping the last one turns an A/B into a capture compared against
+		# itself, which is not a test that fails loudly - it is a table of 1.00x ratios that reads as a flat
+		# result. Two rounds of one gate belong in two directories, as the band pair does.
+		if leg in legs:
+			print(f"two captures share the leg label {leg}:", file=sys.stderr)
+			print(f"  {said[leg]}", file=sys.stderr)
+			print(f"  {f}", file=sys.stderr)
+			print("one would overwrite the other, so this is not a comparison", file=sys.stderr)
+			return 1
+		said[leg] = f
 		if per:
 			legs[leg] = per
 			shapes[leg] = leg_knobs(f)
